@@ -313,5 +313,11 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
     return () => cancelAnimationFrame(raf.current);
   }, [props.reproduciendo, props.ruta, props.ciclo, listo]);
 
-  return <div ref={contenedor} className="absolute inset-0" role="application" aria-label="Mapa interactivo" />;
+  // MapLibre agrega `position: relative` a su contenedor y eso anulaba `absolute inset-0`:
+  // el mapa se encogía a su alto por defecto. Por eso el contenedor real va dentro de un envoltorio.
+  return (
+    <div className="absolute inset-0" role="application" aria-label="Mapa interactivo">
+      <div ref={contenedor} className="h-full w-full" />
+    </div>
+  );
 });

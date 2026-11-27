@@ -30,6 +30,7 @@ interface Estado {
   ejemplo: string | null; // etiqueta del ejercicio cargado (mapa esquemático) o null
   tourVisto: boolean;
   tourActivo: boolean;
+  panelAbierto: boolean; // panel de rutas visible (escritorio)
   toasts: Toast[];
 
   setOrigen: (id: string | null) => void;
@@ -38,6 +39,7 @@ interface Estado {
   setControles: (c: Controles) => void;
   setAlternativa: (a: Alternativa) => void;
   setVista: (v: Vista) => void;
+  setPanelAbierto: (abierto: boolean) => void;
   setTMax: (n: number) => void;
   setK: (n: number) => void;
   setAvanzado: (v: boolean) => void;
@@ -91,6 +93,7 @@ export const useApp = create<Estado>()((set, get) => ({
   ejemplo: null,
   tourVisto: leer('minimaps-tour-visto') === '1',
   tourActivo: false,
+  panelAbierto: true,
   toasts: [],
 
   setOrigen: (origen) => set({ origen }),
@@ -145,7 +148,8 @@ export const useApp = create<Estado>()((set, get) => ({
     setTimeout(() => get().cerrarToast(id), accion ? 8000 : 4000);
   },
   cerrarToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
-  iniciarTour: () => set({ tourActivo: true, vista: 'ruta' }),
+  iniciarTour: () => set({ tourActivo: true, vista: 'ruta', panelAbierto: true }),
+  setPanelAbierto: (abierto) => set({ panelAbierto: abierto }),
   cerrarTour: () => {
     guardar('minimaps-tour-visto', '1');
     set({ tourActivo: false, tourVisto: true });

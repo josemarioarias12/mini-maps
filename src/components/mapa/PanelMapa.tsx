@@ -1,7 +1,8 @@
-import { ChevronsUpDown } from 'lucide-react';
+import { ChevronsUpDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useEscritorio } from '../../hooks/useCapacidades';
+import { useApp } from '../../store/useApp';
 
 const FRACCIONES = [0.16, 0.48, 0.86];
 
@@ -11,6 +12,8 @@ const FRACCIONES = [0.16, 0.48, 0.86];
  */
 export function PanelMapa({ children, forzarAlto }: { children: ReactNode; forzarAlto?: boolean }) {
   const escritorio = useEscritorio();
+  const abierto = useApp((s) => s.panelAbierto);
+  const setAbierto = useApp((s) => s.setPanelAbierto);
   const [snap, setSnap] = useState(1);
   const [alturaArrastre, setAlturaArrastre] = useState<number | null>(null);
   const inicio = useRef({ y: 0, h: 0 });
@@ -21,8 +24,11 @@ export function PanelMapa({ children, forzarAlto }: { children: ReactNode; forza
     return () => window.removeEventListener('resize', f);
   }, []);
   useEffect(() => {
-    if (forzarAlto) setSnap(2);
-  }, [forzarAlto]);
+    if (forzarAlto) {
+      setSnap(2);
+      setAbierto(true);
+    }
+  }, [forzarAlto, setAbierto]);
 
   const alturas = FRACCIONES.map((f) => Math.round(vh * f));
   const alturaActual = alturaArrastre ?? alturas[snap];
@@ -45,11 +51,26 @@ export function PanelMapa({ children, forzarAlto }: { children: ReactNode; forza
 
   if (escritorio) {
     return (
-      <aside aria-label="Panel de rutas" className="absolute bottom-4 left-4 top-[4.25rem] z-20 flex w-[400px] flex-col overflow-hidden rounded-tarjeta border border-slate-200 bg-white/95 shadow-elevada backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
-        <div className="flex-1 overflow-y-auto p-4" data-panel-scroll>
-          {children}
-        </div>
-      </aside>
+      <>
+        <aside
+          aria-label="Panel de rutas"
+          aria-hidden={!abierto}
+          className={`absolute bottom-4 left-4 top-[4.25rem] z-20 flex w-[400px] flex-col overflow-hidden rounded-tarjeta border border-slate-200 bg-white/95 shadow-elevada backdrop-blur transition-all duration-300 dark:border-slate-700 dark:bg-slate-900/95 ${abierto ? '' : 'invisible -translate-x-[420px]'}`}
+        >
+          <div className="flex-1 overflow-y-auto p-4" data-panel-scroll>
+            {children}
+          </div>
+        </aside>
+        <button
+          onClick={() => setAbierto(!abierto)}
+          aria-label={abierto ? 'Ocultar el panel de rutas' : 'Mostrar el panel de rutas'}
+          aria-expanded={abierto}
+          title={abierto ? 'Ocultar el panel' : 'Mostrar el panel'}
+          className={`absolute top-[4.75rem] z-30 grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow transition-all duration-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 ${abierto ? 'left-[27rem]' : 'left-4'}`}
+        >
+          {abierto ? <PanelLeftClose size={18} aria-hidden /> : <PanelLeftOpen size={18} aria-hidden />}
+        </button>
+      </>
     );
   }
   return (

@@ -95,7 +95,7 @@ export default function MapaPage() {
     } else if (id !== s.origen) s.setDestino(id);
   };
 
-  const relleno = escritorio ? { izq: 420, abajo: 0 } : { izq: 0, abajo: Math.round(window.innerHeight * 0.45) };
+  const relleno = escritorio ? { izq: s.panelAbierto ? 420 : 0, abajo: 0 } : { izq: 0, abajo: Math.round(window.innerHeight * 0.45) };
   const etiquetaDatos = s.ejemplo ? `Ejercicio del documento · mapa esquemático` : DATOS_REALES ? 'Datos reales OSM · tiempos sin tráfico · esfuerzo estimado' : 'Datos ilustrativos';
 
   return (
@@ -160,7 +160,7 @@ export default function MapaPage() {
               )}
             </>
           ) : (
-            <div className="h-full w-full p-3 pl-3 lg:pl-[420px]">
+            <div className={`h-full w-full p-3 ${s.panelAbierto ? 'lg:pl-[420px]' : ''}`}>
               <div className="h-full overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
                 <MapaSVG
                   grafo={s.grafo}
@@ -179,12 +179,12 @@ export default function MapaPage() {
           )}
 
           {!enLinea && (
-            <div role="alert" className="absolute left-1/2 top-16 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white shadow-lg lg:left-[calc(50%+200px)]">
+            <div role="alert" className={`absolute left-1/2 top-16 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white shadow-lg ${s.panelAbierto ? 'lg:left-[calc(50%+200px)]' : ''}`}>
               <WifiOff size={16} aria-hidden /> Sin conexión: el mapa base puede no verse, pero los cálculos siguen funcionando.
             </div>
           )}
           {errorMapa && (
-            <div role="alert" className="absolute left-1/2 top-16 z-20 w-[min(92vw,460px)] -translate-x-1/2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 shadow-lg dark:border-red-800 dark:bg-red-950 dark:text-red-100 lg:left-[calc(50%+200px)]">
+            <div role="alert" className={`absolute left-1/2 top-16 z-20 w-[min(92vw,460px)] -translate-x-1/2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 shadow-lg dark:border-red-800 dark:bg-red-950 dark:text-red-100 ${s.panelAbierto ? 'lg:left-[calc(50%+200px)]' : ''}`}>
               <p className="font-semibold">{errorMapa}</p>
               <div className="mt-2 flex gap-2">
                 <Boton tamano="sm" variante="primario" onClick={() => { setErrorMapa(null); setMapaListo(false); setClaveMapa((c) => c + 1); }}>Reintentar</Boton>
