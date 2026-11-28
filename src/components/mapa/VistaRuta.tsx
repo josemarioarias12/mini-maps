@@ -19,6 +19,7 @@ interface Props {
   reproduciendo: boolean;
   terminada: boolean;
   onReproducir: () => void;
+  conAnimacion: boolean; // false en el mapa esquemático (SVG), que no tiene vehículo animado
 }
 
 const ALTERNATIVAS: { id: Alternativa; titulo: string; icono: typeof Clock }[] = [
@@ -65,7 +66,7 @@ function TarjetaRuta({ r, titulo, Icono, activa, onClick, igualA }: { r: RutaCal
 }
 
 /** Vista principal del panel: origen/destino, preferencias en lenguaje simple y resultados. */
-export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Props) {
+export function VistaRuta({ calc, reproduciendo, terminada, onReproducir, conAnimacion }: Props) {
   const s = useApp();
   const [verPasos, setVerPasos] = useState(true);
   const lugares = s.grafo.lugares;
@@ -159,12 +160,14 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
                 return <TarjetaRuta key={id} r={r} titulo={titulo} Icono={icono} activa={s.alternativa === id} onClick={() => s.setAlternativa(id)} igualA={iguales.length > 0 ? listaNatural(iguales) : null} />;
               })}
             </div>
-            <div className="mt-3 flex items-center gap-2">
-              <Boton variante="primario" tamano="sm" onClick={onReproducir}>
-                {reproduciendo ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
-                {reproduciendo ? 'Pausar recorrido' : terminada ? 'Repetir recorrido' : 'Reproducir recorrido'}
-              </Boton>
-            </div>
+            {conAnimacion && (
+              <div className="mt-3 flex items-center gap-2">
+                <Boton variante="primario" tamano="sm" onClick={onReproducir} title="Anima un vehículo que recorre la ruta elegida sobre el mapa">
+                  {reproduciendo ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+                  {reproduciendo ? 'Pausar recorrido' : terminada ? 'Repetir recorrido' : 'Reproducir recorrido'}
+                </Boton>
+              </div>
+            )}
             <div className="mt-4">
               <button className="mb-2 text-sm font-bold underline-offset-2 hover:underline" onClick={() => setVerPasos(!verPasos)} aria-expanded={verPasos}>
                 Indicaciones paso a paso {verPasos ? '▾' : '▸'}

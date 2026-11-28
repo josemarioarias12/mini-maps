@@ -203,37 +203,39 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
     });
     props.grafo.lugares.forEach((l: Lugar, i) => {
       if (l.lat === undefined || l.lng === undefined || actuales.has(l.id)) return;
-      actuales.set(l.id, crearMarcador(ml, mapa, l, i, () => abrirTarjeta(l)));
+      actuales.set(l.id, crearMarcador(ml, mapa, l, i, (conTeclado) => abrirTarjeta(l, conTeclado)));
     });
   }, [props.grafo.lugares, listo]);
 
-  const abrirTarjeta = (l: Lugar) => {
+  /** Tarjeta del lugar (estilos .pp-* en styles.css). Con el teclado el foco pasa a la tarjeta; con el mouse no. */
+  const abrirTarjeta = (l: Lugar, conTeclado: boolean) => {
     const ml = mlRef.current;
     const mapa = mapaRef.current;
     if (!ml || !mapa || l.lat === undefined || l.lng === undefined) return;
     popupRef.current?.remove();
     const cont = document.createElement('div');
-    const titulo = document.createElement('strong');
+    cont.className = 'pp';
+    const titulo = document.createElement('p');
+    titulo.className = 'pp-titulo';
     titulo.textContent = l.nombre;
-    titulo.style.display = 'block';
-    titulo.style.marginBottom = '8px';
-    cont.appendChild(titulo);
     const fila = document.createElement('div');
-    fila.style.display = 'flex';
-    fila.style.gap = '6px';
+    fila.className = 'pp-acciones';
     (['origen', 'destino'] as const).forEach((rol) => {
       const b = document.createElement('button');
       b.type = 'button';
+      b.className = `pp-boton pp-${rol}`;
       b.textContent = rol === 'origen' ? 'Usar como origen' : 'Usar como destino';
-      b.style.cssText = `padding:6px 10px;border-radius:10px;font:600 12px Inter,sans-serif;cursor:pointer;border:0;color:#fff;background:${rol === 'origen' ? '#16a34a' : '#dc2626'}`;
       b.addEventListener('click', () => {
         p.current.onElegir(l.id, rol);
         popupRef.current?.remove();
       });
       fila.appendChild(b);
     });
-    cont.appendChild(fila);
-    popupRef.current = new ml.Popup({ offset: 18, closeButton: true, maxWidth: '260px' }).setLngLat([l.lng, l.lat]).setDOMContent(cont).addTo(mapa);
+    cont.append(titulo, fila);
+    popupRef.current = new ml.Popup({ offset: 18, closeButton: true, maxWidth: '320px', className: 'pp-popup', focusAfterOpen: conTeclado })
+      .setLngLat([l.lng, l.lat])
+      .setDOMContent(cont)
+      .addTo(mapa);
   };
 
   // Estilo de los marcadores según origen/destino/alcanzables, y nombres sin encimarse
@@ -277,8 +279,8 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
     cocheRef.current?.remove();
     cocheRef.current = null;
     actualizarDatos();
-    if (prefiereMenosMovimiento() && p.current.ruta) {
-      progreso.current = 1;
+    if (prefiereMenosMovimiento() && !p.current.reproduciendo && p.current.ruta) {
+      progreso.current = 1; // movimiento reducido: la ruta se ve completa hasta que se pida reproducirla
       actualizarDatos();
     }
   }, [props.ciclo, firmaRuta]);
@@ -292,7 +294,8 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
       cocheRef.current?.remove();
       cocheRef.current = null;
     }
-    if (!props.reproduciendo || !ml || !mapa || !ruta || ruta.length < 2 || !listo || prefiereMenosMovimiento()) return;
+    if (!props.reproduciendo || !ml || !mapa || !ruta || ruta.length < 2 || !listo) return;
+    if (progreso.current >= 1) progreso.current = 0; // pedir reproducir una ruta ya completa la anima desde el inicio
     if (!cocheRef.current) {
       const el = document.createElement('div');
       el.className = 'mk-coche';

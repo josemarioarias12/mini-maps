@@ -12,8 +12,10 @@ import { CONTROLES_EQUILIBRADOS } from '../lib/controles';
 /** Panel de ruta conectado al estado, como en la página del mapa. */
 function PanelDePrueba() {
   const calc = useCalculos();
-  return <VistaRuta calc={calc} reproduciendo={false} terminada={false} onReproducir={() => undefined} />;
+  return <VistaRuta calc={calc} reproduciendo={false} terminada={false} onReproducir={() => undefined} conAnimacion />;
 }
+
+const BOTON_ANIMACION = /^(Pausar|Reproducir|Repetir) recorrido$/;
 
 function elegir(etiqueta: RegExp, texto: string, nombreOpcion: RegExp) {
   const campo = screen.getByLabelText(etiqueta);
@@ -54,6 +56,26 @@ describe('Flujo origen → destino', () => {
     useApp.setState({ origen: 'SAN', destino: 'CAR', controles: { corta: 0, rapido: 0, tranquilo: 0 } });
     render(<MemoryRouter><PanelDePrueba /></MemoryRouter>);
     expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('con animación disponible ofrece reproducir el recorrido', () => {
+    useApp.setState({ origen: 'SAN', destino: 'CAR' });
+    render(<MemoryRouter><PanelDePrueba /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: BOTON_ANIMACION })).toBeTruthy();
+  });
+
+  it('mover los controles muestra la ruta que ellos definen (Personalizada), aunque antes se eligiera otra tarjeta', () => {
+    useApp.setState({ origen: 'SAN', destino: 'PAV' });
+    render(<MemoryRouter><PanelDePrueba /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /Más corta/ }));
+    expect(useApp.getState().alternativa).toBe('distancia');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lo más rápido' }));
+    expect(useApp.getState().alternativa).toBe('personalizada');
+
+    fireEvent.click(screen.getByRole('button', { name: /Más corta/ }));
+    fireEvent.change(screen.getAllByRole('slider')[0], { target: { value: '80' } });
+    expect(useApp.getState().alternativa).toBe('personalizada');
   });
 
   it('el buscador filtra sin importar tildes ni mayúsculas', () => {

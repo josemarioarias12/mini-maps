@@ -86,7 +86,7 @@ Atribuciones: © OpenStreetMap contributors · Open-Meteo.
 - **Sin WebGL, con movimiento reducido o en equipos limitados:** el hero usa un grafo 2D y el mapa cae al modo esquemático (SVG).
 - **Rendimiento:** `three` y `maplibre-gl` están en chunks propios y se cargan solo en la página que los usa.
 - **Cálculo:** todo en `src/lib` (TypeScript puro). Ninguna API externa calcula rutas: el Dijkstra y la combinación lineal C = α·D′ + β·T′ + γ·E′ son propios. OSRM/Open-Meteo solo se usaron una vez para generar `real.json`.
-- **Pruebas:** `npm test` (101 pruebas, 3 de ellas dependen de que exista `real.json`: ejercicios del documento, modelo, datos, geometría e isócronas, enlaces, flujo origen→destino, editor, recorrido guiado, mapa MapLibre con un doble de pruebas, navegación y renderizado de todas las páginas).
+- **Pruebas:** `npm test` (109 pruebas, 3 de ellas dependen de que exista `real.json`: ejercicios del documento, modelo, datos, geometría e isócronas, enlaces, flujo origen→destino, editor, recorrido guiado, mapa MapLibre con un doble de pruebas, navegación y renderizado de todas las páginas).
 
 ### Decisiones técnicas
 - Normalización `X′ = X / máx X` (escala pura) en lugar de min-max, para que con un solo criterio la ruta sea exactamente la óptima de ese criterio.

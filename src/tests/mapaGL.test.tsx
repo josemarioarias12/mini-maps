@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import { MapaGL } from '../components/mapa/MapaGL';
 import { GRAFO_EJEMPLO, copiarGrafo } from '../data/ejemplo';
 import type { LngLat, Zona } from '../lib/geo';
-import { AttributionControl, Map as MapaFalso } from './fakes/maplibreFalso';
+import { AttributionControl, Map as MapaFalso, Popup as PopupFalso } from './fakes/maplibreFalso';
 
 vi.mock('maplibre-gl', () => import('./fakes/maplibreFalso'));
 
@@ -78,6 +78,59 @@ describe('Mapa real: marcadores', () => {
   it('cada marcador se anuncia con el nombre de su lugar', async () => {
     await montar(propsBase());
     for (const l of GRAFO.lugares) expect(marcador(l.nombre).getAttribute('aria-label')).toBe(l.nombre);
+  });
+});
+
+describe('Mapa real: movimiento reducido (preferencia del sistema)', () => {
+  const pideReducir = () =>
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }));
+
+  it('no anima solo: muestra la ruta completa', async () => {
+    pideReducir();
+    const { mapa } = await montar(propsBase({ reproduciendo: false, ciclo: 1 }));
+    expect(document.querySelector('.mk-coche')).toBeNull();
+    expect((mapa.getSource('progreso')?.data as { features: unknown[] }).features).toHaveLength(1);
+  });
+
+  it('pero «Reproducir recorrido» sí anima el vehículo desde el inicio', async () => {
+    pideReducir();
+    const cuadros: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => cuadros.push(cb));
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    const onFin = vi.fn();
+    const { actualizar } = await montar(propsBase({ reproduciendo: false, ciclo: 1, onFin }));
+
+    actualizar({ reproduciendo: true });
+
+    expect(document.querySelector('.mk-coche')).not.toBeNull();
+    while (cuadros.length > 0) {
+      const cuadro = cuadros.shift() as FrameRequestCallback;
+      act(() => cuadro(performance.now() + 60_000));
+    }
+    expect(onFin).toHaveBeenCalled();
+  });
+});
+
+describe('Mapa real: tarjeta al tocar un lugar', () => {
+  it('permite elegirlo como destino y se cierra', async () => {
+    const onElegir = vi.fn();
+    await montar(propsBase({ onElegir }));
+    act(() => marcador('Escazú').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    const tarjeta = PopupFalso.ultimo?.contenido as HTMLElement;
+    expect(tarjeta.textContent).toContain('Escazú');
+
+    act(() => (tarjeta.querySelector('button.pp-destino') as HTMLButtonElement).click());
+
+    expect(onElegir).toHaveBeenCalledWith('ESC', 'destino');
+    expect(tarjeta.isConnected).toBe(false);
+  });
+
+  it('con el mouse no roba el foco (sin anillo de foco); con el teclado sí lo lleva a la tarjeta', async () => {
+    await montar(propsBase());
+    act(() => marcador('Escazú').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    expect(PopupFalso.ultimo?.opciones?.focusAfterOpen).toBe(false);
+    act(() => marcador('Escazú').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })));
+    expect(PopupFalso.ultimo?.opciones?.focusAfterOpen).toBe(true);
   });
 });
 

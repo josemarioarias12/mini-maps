@@ -87,6 +87,14 @@ describe('Las páginas se muestran sin errores', () => {
     useApp.getState().restablecer();
   });
 
+  it('Mapa (modo esquemático): no ofrece pausar un recorrido animado que ahí no existe', () => {
+    useApp.getState().restablecer();
+    useApp.setState({ tourVisto: true, tourActivo: false });
+    montar('/mapa', <MapaPage />);
+    expect(screen.getAllByText('Personalizada').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^(Pausar|Reproducir|Repetir) recorrido$/ })).toBeNull();
+  });
+
   it('Mapa: Esc vuelve a la ruta desde una vista secundaria', () => {
     useApp.setState({ vista: 'editor', tourVisto: true, tourActivo: false });
     montar('/mapa', <MapaPage />);

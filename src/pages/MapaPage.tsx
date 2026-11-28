@@ -13,7 +13,7 @@ import { Boton } from '../components/ui/Boton';
 import { Esqueleto } from '../components/ui/Esqueleto';
 import { TemaBoton } from '../components/ui/TemaBoton';
 import { DATOS_REALES } from '../data/datasetActivo';
-import { hayWebGL, useEnLinea, useEscritorio } from '../hooks/useCapacidades';
+import { hayWebGL, prefiereMenosMovimiento, useEnLinea, useEscritorio } from '../hooks/useCapacidades';
 import { useCalculos } from '../hooks/useCalculos';
 import { leerEnlace } from '../lib/enlaces';
 import { poligonoIsocrona, tieneCoordenadas, trazarRuta } from '../lib/geo';
@@ -27,7 +27,9 @@ export default function MapaPage() {
   const escritorio = useEscritorio();
   const enLinea = useEnLinea();
   const refMapa = useRef<MapaGLRef>(null);
-  const [anim, setAnim] = useState({ reproduciendo: true, ciclo: 0, terminada: false });
+  // Si el sistema pide reducir el movimiento, el recorrido no se anima solo (se ve completo),
+  // pero «Reproducir recorrido» sí lo anima cuando la persona lo pide.
+  const [anim, setAnim] = useState(() => ({ reproduciendo: !prefiereMenosMovimiento(), ciclo: 0, terminada: false }));
   const [mapaListo, setMapaListo] = useState(false);
   const [errorMapa, setErrorMapa] = useState<string | null>(null);
   const [claveMapa, setClaveMapa] = useState(0);
@@ -82,7 +84,7 @@ export default function MapaPage() {
   // Reinicia la animación cuando cambia la ruta mostrada
   const claveRuta = `${s.origen}|${s.destino}|${s.alternativa}|${calc.rutas?.[s.alternativa].ruta?.join('-')}`;
   useEffect(() => {
-    setAnim((a) => ({ reproduciendo: true, ciclo: a.ciclo + 1, terminada: false }));
+    setAnim((a) => ({ reproduciendo: !prefiereMenosMovimiento(), ciclo: a.ciclo + 1, terminada: false }));
   }, [claveRuta]);
   const reproducir = () =>
     setAnim((a) => (a.terminada ? { reproduciendo: true, ciclo: a.ciclo + 1, terminada: false } : { ...a, reproduciendo: !a.reproduciendo }));
@@ -205,7 +207,7 @@ export default function MapaPage() {
 
       {/* Panel */}
       <PanelMapa forzarAlto={s.tourActivo}>
-        {s.vista === 'ruta' && <VistaRuta calc={calc} reproduciendo={anim.reproduciendo} terminada={anim.terminada} onReproducir={reproducir} />}
+        {s.vista === 'ruta' && <VistaRuta calc={calc} reproduciendo={anim.reproduciendo} terminada={anim.terminada} onReproducir={reproducir} conAnimacion={usaGL} />}
         {s.vista === 'alcance' && <VistaAlcance calc={calc} />}
         {s.vista === 'caminos' && <VistaCaminos calc={calc} />}
         {s.vista === 'avanzado' && <VistaAvanzada calc={calc} />}

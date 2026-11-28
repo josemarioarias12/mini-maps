@@ -169,7 +169,11 @@ export class Marker {
 }
 
 export class Popup {
-  private contenido: HTMLElement | null = null;
+  static ultimo: Popup | null = null;
+  contenido: HTMLElement | null = null;
+  constructor(public opciones?: { focusAfterOpen?: boolean; className?: string }) {
+    Popup.ultimo = this;
+  }
   setLngLat() {
     return this;
   }

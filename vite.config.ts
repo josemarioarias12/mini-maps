@@ -18,5 +18,9 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 1200,
   },
-  test: { include: ['src/tests/**/*.test.{ts,tsx}'] },
+  test: {
+    include: ['src/tests/**/*.test.{ts,tsx}'],
+    // Vitest vacía los CSS por defecto; estilos.test.ts necesita leer styles.css (?raw) de verdad.
+    css: { include: [/src\/styles\.css/] },
+  },
 });

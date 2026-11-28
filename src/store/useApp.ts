@@ -107,7 +107,8 @@ export const useApp = create<Estado>()((set, get) => ({
   setOrigen: (origen) => set({ origen }),
   setDestino: (destino) => set({ destino }),
   intercambiar: () => set((s) => ({ origen: s.destino, destino: s.origen })),
-  setControles: (controles) => set({ controles }),
+  // Los controles definen la ruta «Personalizada»: al moverlos se muestra esa (si no, el mapa seguía en otra tarjeta).
+  setControles: (controles) => set({ controles, alternativa: 'personalizada' }),
   setAlternativa: (alternativa) => set({ alternativa }),
   setVista: (vista) => set({ vista }),
   setTMax: (tMax) => set({ tMax }),

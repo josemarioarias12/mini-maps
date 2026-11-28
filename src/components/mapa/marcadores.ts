@@ -29,7 +29,7 @@ const ANCHO_CARACTER_PX = 6.2; // Inter 600 a 11 px, aproximado (evita medir el 
 export const nombreCorto = (l: Lugar): string => l.nombre.split(' – ')[0];
 
 /** Crea el marcador de un lugar. El aria-label se pone DESPUÉS de addTo: MapLibre lo reemplaza por «Map marker». */
-export function crearMarcador(ml: MapLibre, mapa: MLMap, l: Lugar, indice: number, onClick: () => void): Marcador {
+export function crearMarcador(ml: MapLibre, mapa: MLMap, l: Lugar, indice: number, onClick: (conTeclado: boolean) => void): Marcador {
   const lngLat: [number, number] = [l.lng as number, l.lat as number];
   const el = document.createElement('button');
   el.type = 'button';
@@ -45,7 +45,7 @@ export function crearMarcador(ml: MapLibre, mapa: MLMap, l: Lugar, indice: numbe
   el.append(insignia, etiqueta);
   el.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    onClick();
+    onClick(ev.detail === 0); // detail 0: activado con Enter/Espacio, no con el mouse
   });
   const marker = new ml.Marker({ element: el }).setLngLat(lngLat).addTo(mapa);
   el.setAttribute('aria-label', l.nombre);
