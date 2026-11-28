@@ -1,3 +1,5 @@
+// El build ESM solo exporta `default` (sus tipos declaran exportaciones con nombre, que no existen en ESM).
+import polygonClipping from 'polygon-clipping';
 import type { Calle, Grafo } from './tipos';
 import type { Alcanzable } from './isocronas';
 
@@ -120,32 +122,65 @@ export function cascoConvexo(puntos: LngLat[]): LngLat[] {
   return [...construir(p), ...construir([...p].reverse())];
 }
 
+/** Zona sombreada: lista de polígonos; cada polígono = [borde exterior, ...huecos] (MultiPolygon de GeoJSON). */
+export type Zona = LngLat[][][];
+
+const RADIO_LUGAR_KM = 0.8; // margen alrededor de cada lugar alcanzable
+const RADIO_CALLE_KM = 0.45; // ancho (a cada lado) del tramo de calle recorrido
+const PASO_CALLE_KM = 0.6; // < 2·RADIO_CALLE_KM para que los círculos se solapen y el tramo quede continuo
+
+/** Puntos cada `pasoKm` a lo largo del trazado (incluye los dos extremos). */
+export function muestrear(coords: LngLat[], pasoKm: number): LngLat[] {
+  if (coords.length < 2) return coords;
+  const total = longitudKm(coords);
+  const n = Math.max(1, Math.ceil(total / pasoKm));
+  return Array.from({ length: n + 1 }, (_, k) => interpolar(coords, k / n));
+}
+
+/** Tramos de calle que se alcanzan a recorrer desde los lugares alcanzables con el tiempo que sobra. */
+function tramosRecorridos(g: Grafo, tiempos: Map<string, number>, tMax: number): LngLat[][] {
+  const fraccion = (desde: string, c: Calle): number => {
+    const t = tiempos.get(desde);
+    return t === undefined || c.t <= 0 ? 0 : Math.min(1, Math.max(0, (tMax - t) / c.t));
+  };
+  return g.calles.flatMap((c) => {
+    const [fa, fb] = [fraccion(c.a, c), fraccion(c.b, c)];
+    if (fa + fb >= 1) return [geometriaOrientada(g, c, c.a)]; // la calle completa queda cubierta
+    return [
+      ...(fa > 0 ? [trozoHasta(geometriaOrientada(g, c, c.a), fa)] : []),
+      ...(fb > 0 ? [trozoHasta(geometriaOrientada(g, c, c.b), fb)] : []),
+    ];
+  });
+}
+
+const anilloCerrado = (anillo: LngLat[]): LngLat[] => [...anillo, anillo[0]];
+
 /**
- * Polígono de la isócrona calculada con NUESTRO Dijkstra sobre T:
- * casco alrededor de los lugares alcanzables (con un margen que depende del tiempo que les sobra)
- * y del punto hasta donde se llega por cada calle con el tiempo restante.
+ * Zona de la isócrona calculada con NUESTRO Dijkstra sobre T: unión de un círculo alrededor
+ * de cada lugar alcanzable y de una franja a lo largo de lo que se alcanza a recorrer de cada calle.
+ * A diferencia de un casco convexo, no cubre lugares a los que no se llega.
  */
-export function poligonoIsocrona(g: Grafo, alcanzables: Alcanzable[], tMax: number): LngLat[] | null {
-  const puntos: LngLat[] = [];
+export function poligonoIsocrona(g: Grafo, alcanzables: Alcanzable[], tMax: number): Zona | null {
   const tiempos = new Map<string, number>();
+  const piezas: LngLat[][][] = [];
   for (const a of alcanzables) {
     const l = g.lugares[a.indice];
     const p = posicion(g, l.id);
     if (!p) continue;
     tiempos.set(l.id, a.tiempo);
-    const restante = Math.max(0, tMax - a.tiempo);
-    puntos.push(...circulo(p, 0.7 + 2.0 * (restante / Math.max(tMax, 1))));
+    piezas.push([anilloCerrado(circulo(p, RADIO_LUGAR_KM))]);
   }
-  for (const c of g.calles) {
-    for (const desde of [c.a, c.b]) {
-      const t = tiempos.get(desde);
-      if (t === undefined || c.t <= 0) continue;
-      const frac = Math.min(1, (tMax - t) / c.t);
-      if (frac <= 0) continue;
-      const tramo = geometriaOrientada(g, c, desde);
-      if (tramo.length >= 2) puntos.push(...circulo(interpolar(tramo, frac), 0.5, 12));
-    }
+  for (const tramo of tramosRecorridos(g, tiempos, tMax)) {
+    for (const punto of muestrear(tramo, PASO_CALLE_KM)) piezas.push([anilloCerrado(circulo(punto, RADIO_CALLE_KM, 12))]);
   }
-  const casco = cascoConvexo(puntos);
-  return casco.length >= 3 ? [...casco, casco[0]] : null;
+  if (piezas.length === 0) return null;
+  const [primera, ...resto] = piezas;
+  try {
+    return polygonClipping.union(primera, ...resto);
+  } catch (error: unknown) {
+    // La unión puede fallar con geometrías casi coincidentes («Unable to complete output ring»).
+    // Sin unir, los solapes se ven un poco más oscuros, pero el mapa sigue funcionando.
+    console.warn('No se pudo unir la zona de la isócrona; se muestran los círculos sin unir.', error);
+    return piezas;
+  }
 }

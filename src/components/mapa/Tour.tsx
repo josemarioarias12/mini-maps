@@ -19,17 +19,21 @@ export function Tour() {
   const paso = PASOS[i];
 
   useLayoutEffect(() => {
+    document.querySelector(paso.sel)?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
     const medir = () => {
-      const el = document.querySelector(paso.sel);
-      if (el) {
-        el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-        const r = el.getBoundingClientRect();
-        setCaja(r.width > 0 && r.height > 0 ? r : null);
-      } else setCaja(null);
+      const r = document.querySelector(paso.sel)?.getBoundingClientRect();
+      setCaja(r && r.width > 0 && r.height > 0 ? r : null);
     };
     medir();
+    // El panel puede estar deslizándose (al abrirse) o desplazarse: se vuelve a medir cuando eso pasa.
     window.addEventListener('resize', medir);
-    return () => window.removeEventListener('resize', medir);
+    document.addEventListener('transitionend', medir);
+    document.addEventListener('scroll', medir, true);
+    return () => {
+      window.removeEventListener('resize', medir);
+      document.removeEventListener('transitionend', medir);
+      document.removeEventListener('scroll', medir, true);
+    };
   }, [paso.sel]);
 
   useEffect(() => {

@@ -98,6 +98,26 @@ describe('Estado: deshacer y restablecer', () => {
     expect(useApp.getState().grafo.calles).toHaveLength(antes.calles.length);
   });
 
+  it('deshacer la eliminación del lugar elegido repone el origen', () => {
+    useApp.getState().restablecer();
+    const g = useApp.getState().grafo;
+    useApp.setState({ origen: 'SAN', destino: 'CAR' });
+    useApp.getState().editarGrafo({ lugares: g.lugares.filter((l) => l.id !== 'SAN'), calles: g.calles.filter((c) => c.a !== 'SAN' && c.b !== 'SAN') });
+    useApp.getState().deshacer();
+    expect(useApp.getState().origen).toBe('SAN');
+    expect(useApp.getState().destino).toBe('CAR');
+  });
+
+  it('deshacer el alta de un lugar elegido como origen limpia el origen', () => {
+    useApp.getState().restablecer();
+    useApp.setState({ origen: null });
+    const g = useApp.getState().grafo;
+    useApp.getState().editarGrafo({ ...g, lugares: [...g.lugares, { id: 'MUS', nombre: 'Museo', x: 0, y: 0, lat: 9.93, lng: -84.07 }] });
+    useApp.setState({ origen: 'MUS' });
+    useApp.getState().deshacer();
+    expect(useApp.getState().origen).toBeNull();
+  });
+
   it('eliminar el lugar elegido limpia origen/destino y restablecer los repone', () => {
     const g = useApp.getState().grafo;
     useApp.setState({ origen: 'SAN', destino: 'CAR' });

@@ -5,7 +5,9 @@ import { CONTROLES_EQUILIBRADOS } from '../../lib/controles';
 import type { Controles } from '../../lib/controles';
 import { crearEnlace } from '../../lib/enlaces';
 import { indicaciones } from '../../lib/indicaciones';
+import { rutasIguales } from '../../lib/modelo';
 import type { RutaCalculada } from '../../lib/modelo';
+import { listaNatural } from '../../lib/texto';
 import { useApp } from '../../store/useApp';
 import type { Alternativa } from '../../store/useApp';
 import { Aviso } from '../ui/basicos';
@@ -53,10 +55,10 @@ function TarjetaRuta({ r, titulo, Icono, activa, onClick, igualA }: { r: RutaCal
         </span>
         <span className="text-lg font-bold">{r.totales ? `${Math.round(r.totales.t)} min` : '—'}</span>
       </div>
-      <div className="mt-1 flex gap-3 text-xs text-slate-600 dark:text-slate-300">
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-600 dark:text-slate-300">
         <span>{r.totales ? `${r.totales.d.toFixed(1)} km` : ''}</span>
         <span>{r.totales ? `Esfuerzo ${r.totales.e}` : ''}</span>
-        {igualA && <span className="text-blue-700 dark:text-sky-300">igual a «{igualA}»</span>}
+        {igualA && <span className="text-blue-700 dark:text-sky-300">igual a {igualA}</span>}
       </div>
     </button>
   );
@@ -69,7 +71,6 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
   const lugares = s.grafo.lugares;
   const mensaje = calc.estado !== 'ok' ? MENSAJES[calc.estado] : null;
   const ruta = calc.rutas?.[s.alternativa];
-  const clave = (r: RutaCalculada) => r.ruta?.join('-') ?? '';
   const nombreAlt = (a: Alternativa) => ALTERNATIVAS.find((x) => x.id === a)?.titulo ?? '';
   const pasos = ruta?.ruta ? indicaciones(s.grafo, ruta.ruta) : [];
 
@@ -154,8 +155,8 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
             <div className="space-y-2">
               {ALTERNATIVAS.map(({ id, titulo, icono }) => {
                 const r = calc.rutas![id];
-                const igual = id === 'personalizada' ? ALTERNATIVAS.find((a) => a.id !== 'personalizada' && clave(calc.rutas![a.id]) === clave(r))?.id : null;
-                return <TarjetaRuta key={id} r={r} titulo={titulo} Icono={icono} activa={s.alternativa === id} onClick={() => s.setAlternativa(id)} igualA={igual ? nombreAlt(igual) : null} />;
+                const iguales = id === 'personalizada' ? rutasIguales(calc.rutas!, id).map((a) => `«${nombreAlt(a)}»`) : [];
+                return <TarjetaRuta key={id} r={r} titulo={titulo} Icono={icono} activa={s.alternativa === id} onClick={() => s.setAlternativa(id)} igualA={iguales.length > 0 ? listaNatural(iguales) : null} />;
               })}
             </div>
             <div className="mt-3 flex items-center gap-2">

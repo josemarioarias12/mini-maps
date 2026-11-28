@@ -12,16 +12,17 @@
     "datos:offline": "node scripts/generar-datos.mjs --offline"
   },
   "dependencies": {
+    "@react-three/drei": "^9.114.3",
     "@react-three/fiber": "^8.17.10",
     "framer-motion": "^11.11.1",
     "lucide-react": "^0.453.0",
     "maplibre-gl": "^4.7.1",
+    "polygon-clipping": "^0.15.7",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.26.2",
     "three": "^0.160.1",
-    "zustand": "^4.5.5",
-    "@react-three/drei": "^9.114.3"
+    "zustand": "^4.5.5"
   },
   "devDependencies": {
     "@testing-library/dom": "^9.3.4",

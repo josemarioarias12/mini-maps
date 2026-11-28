@@ -1,13 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { GRAFO_EJEMPLO } from '../data/ejemplo';
 import { cascoConvexo, distanciaKm, geometriaOrientada, interpolar, limites, poligonoIsocrona, tieneCoordenadas, trazarRuta, trozoHasta } from '../lib/geo';
-import type { LngLat } from '../lib/geo';
+import type { LngLat, Zona } from '../lib/geo';
 import { indicaciones } from '../lib/indicaciones';
 import { EJERCICIOS } from '../data/ejercicios';
 import { construirModelo } from '../lib/modelo';
 import { isocrona } from '../lib/isocronas';
 import { indiceDe } from '../lib/matrices';
 import type { Grafo } from '../lib/tipos';
+import { DATASET, DATOS_REALES } from '../data/datasetActivo';
+
+/** Punto dentro de un anillo (ray casting). */
+function enAnillo(anillo: LngLat[], p: LngLat): boolean {
+  let dentro = false;
+  for (let i = 0, j = anillo.length - 1; i < anillo.length; j = i++) {
+    const [xi, yi] = anillo[i];
+    const [xj, yj] = anillo[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) dentro = !dentro;
+  }
+  return dentro;
+}
+
+const enZona = (zona: Zona, p: LngLat): boolean =>
+  zona.some(([exterior, ...huecos]) => enAnillo(exterior, p) && !huecos.some((h) => enAnillo(h, p)));
+
 
 const g: Grafo = {
   lugares: [
@@ -75,17 +91,55 @@ describe('Isócrona en el mapa', () => {
   const modelo = construirModelo(GRAFO_EJEMPLO, { alfa: 0, beta: 1, gamma: 0 });
   const oi = indiceDe(GRAFO_EJEMPLO, 'CEN');
 
-  it('devuelve un polígono cerrado alrededor de los lugares alcanzables', () => {
-    const p = poligonoIsocrona(GRAFO_EJEMPLO, isocrona(modelo.T, oi, 30), 30);
-    expect(p).not.toBeNull();
-    expect(p![0]).toEqual(p![p!.length - 1]);
+  it('devuelve una zona de anillos cerrados alrededor de los lugares alcanzables', () => {
+    const zona = poligonoIsocrona(GRAFO_EJEMPLO, isocrona(modelo.T, oi, 30), 30);
+    expect(zona).not.toBeNull();
+    for (const anillo of zona!.flat()) expect(anillo[0]).toEqual(anillo[anillo.length - 1]);
+    expect(enZona(zona!, [-84.075, 9.936])).toBe(true); // el origen (CENFOTEC) queda dentro
   });
 
-  it('con tiempo 0 solo rodea al origen (un lugar → polígono pequeño)', () => {
+  it('con tiempo 0 solo rodea al origen (un lugar → zona pequeña)', () => {
     const grande = poligonoIsocrona(GRAFO_EJEMPLO, isocrona(modelo.T, oi, 40), 40)!;
     const cero = poligonoIsocrona(GRAFO_EJEMPLO, isocrona(modelo.T, oi, 0), 0)!;
-    const ancho = (p: LngLat[]) => Math.max(...p.map((q) => q[0])) - Math.min(...p.map((q) => q[0]));
+    const ancho = (z: Zona) => {
+      const xs = z.flat(2).map((q) => q[0]);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(cero).toHaveLength(1);
     expect(ancho(cero)).toBeLessThan(ancho(grande));
+  });
+
+  it('la zona sigue las calles: la parte recorrida de una calle queda cubierta', () => {
+    // A–B tarda 10 min: con 5 min desde A se cubre el punto medio del trazado, pero no B.
+    const tiempos = isocrona(construirModelo(g, { alfa: 0, beta: 1, gamma: 0 }).T, 0, 5);
+    const zona = poligonoIsocrona(g, tiempos, 5)!;
+    const medio = interpolar(g.calles[0].geometria as LngLat[], 0.4);
+    expect(enZona(zona, medio)).toBe(true);
+    expect(enZona(zona, [-84.05, 9.95])).toBe(false);
+  });
+});
+
+describe('Isócrona: la zona sombreada no miente', () => {
+  // Solo con datos reales: en el dataset ilustrativo las calles son rectas y alguna pasa
+  // (geométricamente) por encima de otro lugar, así que la franja de la calle lo cubre con razón.
+  const grafo = DATASET;
+  const casos = grafo.lugares.flatMap((origen) => [15, 30, 45].map((tMax) => ({ origen: origen.id, tMax })));
+
+  it.skipIf(!DATOS_REALES)('ningún lugar al que no se llega a tiempo queda dentro de la zona', () => {
+    const errores: string[] = [];
+    for (const { origen, tMax } of casos) {
+      const T = construirModelo(grafo, { alfa: 0, beta: 1, gamma: 0 }).T;
+      const alcanzables = isocrona(T, indiceDe(grafo, origen), tMax);
+      const zona = poligonoIsocrona(grafo, alcanzables, tMax);
+      if (!zona) continue;
+      const tiempos = isocrona(T, indiceDe(grafo, origen), Infinity);
+      for (const { indice, tiempo } of tiempos) {
+        const l = grafo.lugares[indice];
+        // margen de 3 min: un lugar justo en el borde puede caer en el contorno
+        if (tiempo > tMax + 3 && enZona(zona, [l.lng as number, l.lat as number])) errores.push(`${origen}→${l.id} (${tMax} min)`);
+      }
+    }
+    expect(errores).toEqual([]);
   });
 });
 

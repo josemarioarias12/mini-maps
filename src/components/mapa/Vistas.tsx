@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import type { Calculos } from '../../hooks/useCalculos';
 import { componentes, esConexo, lugaresAislados, recorridos } from '../../lib/accesibilidad';
+import { T_MAX_ISOCRONA } from '../../lib/enlaces';
 import { potencia } from '../../lib/matrices';
 import { reproyectar } from '../../data/real';
 import { META_DATOS, DATOS_REALES } from '../../data/datasetActivo';
@@ -26,7 +27,7 @@ export function VistaAlcance({ calc }: { calc: Calculos }) {
           <span className="font-medium">Tiempo disponible</span>
           <span className="font-mono text-xs">{s.tMax} min</span>
         </span>
-        <input type="range" min={0} max={90} value={s.tMax} onChange={(e) => s.setTMax(Number(e.target.value))} className="w-full accent-amber-500" aria-label="Tiempo disponible en minutos" />
+        <input type="range" min={0} max={T_MAX_ISOCRONA} value={s.tMax} onChange={(e) => s.setTMax(Number(e.target.value))} className="w-full accent-amber-500" aria-label="Tiempo disponible en minutos" />
       </label>
       {!s.origen || calc.oi < 0 ? (
         <Aviso tipo="info">Elija un punto de partida para ver la zona de alcance.</Aviso>

@@ -4,6 +4,9 @@ import type { Controles } from './controles';
 export type Vista = 'ruta' | 'avanzado' | 'alcance' | 'caminos' | 'editor' | 'datos';
 export const VISTAS: Vista[] = ['ruta', 'avanzado', 'alcance', 'caminos', 'editor', 'datos'];
 
+/** Tope (min) del tiempo de la isócrona: lo usan el control deslizante y los enlaces. */
+export const T_MAX_ISOCRONA = 90;
+
 /**
  * Estado que se puede compartir por enlace: /mapa?o=CEN&d=CAR&a=40&b=40&g=20&v=alcance&t=30
  *  o = origen · d = destino · a = peso de la distancia (α, "ruta corta") ·
@@ -46,7 +49,7 @@ export function leerEnlace(params: URLSearchParams | string, idsValidos: string[
 
   const v = q.get('v');
   if (v && (VISTAS as string[]).includes(v)) r.vista = v as Vista;
-  const t = numero(q.get('t'), 0, 180);
+  const t = numero(q.get('t'), 0, T_MAX_ISOCRONA);
   if (t !== undefined) r.tMax = Math.round(t);
   return r;
 }

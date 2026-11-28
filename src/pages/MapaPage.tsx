@@ -1,5 +1,5 @@
 import { ArrowLeft, HelpCircle, LocateFixed, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MapaGL } from '../components/mapa/MapaGL';
 import type { MapaGLRef } from '../components/mapa/MapaGL';
@@ -69,7 +69,14 @@ export default function MapaPage() {
   const mostrarRuta = s.vista !== 'alcance';
   const rutaCoords = mostrarRuta && trazados && trazados.elegida.length > 1 ? trazados.elegida : null;
   const alternativas = useMemo(() => (mostrarRuta && trazados ? trazados.otras : []), [mostrarRuta, trazados]);
-  const isoPoligono = useMemo(() => (s.vista === 'alcance' ? poligonoIsocrona(s.grafo, calc.alcanzables, s.tMax) : null), [s.vista, s.grafo, calc.alcanzables, s.tMax]);
+  // La zona tarda decenas de ms: se calcula con prioridad baja para que el control deslizante no se trabe.
+  // Grafo, alcanzables y tiempo se difieren JUNTOS: los alcanzables son índices de ese grafo concreto.
+  const entradaIso = useMemo(() => ({ grafo: s.grafo, alcanzables: calc.alcanzables, tMax: s.tMax }), [s.grafo, calc.alcanzables, s.tMax]);
+  const isoDiferida = useDeferredValue(entradaIso);
+  const isoPoligono = useMemo(
+    () => (s.vista === 'alcance' ? poligonoIsocrona(isoDiferida.grafo, isoDiferida.alcanzables, isoDiferida.tMax) : null),
+    [s.vista, isoDiferida],
+  );
   const alcanzablesSet = useMemo(() => (s.vista === 'alcance' ? new Set(calc.alcanzables.map((a) => s.grafo.lugares[a.indice].id)) : null), [s.vista, calc.alcanzables, s.grafo]);
 
   // Reinicia la animación cuando cambia la ruta mostrada
@@ -99,7 +106,7 @@ export default function MapaPage() {
   const etiquetaDatos = s.ejemplo ? `Ejercicio del documento · mapa esquemático` : DATOS_REALES ? 'Datos reales OSM · tiempos sin tráfico · esfuerzo estimado' : 'Datos ilustrativos';
 
   return (
-    <div className="relative h-screen overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="relative alto-pantalla overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       {/* Barra superior */}
       <header className="absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-2 border-b border-slate-200 bg-white/90 px-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
         <Link to="/" className={claseEnlaceBoton('secundario', 'sm')} aria-label="Volver al inicio">
@@ -141,6 +148,7 @@ export default function MapaPage() {
                 onFin={alTerminar}
                 onElegir={elegirDesdeMapa}
                 relleno={relleno}
+                escritorio={escritorio}
                 onListo={() => setMapaListo(true)}
                 onError={setErrorMapa}
               />

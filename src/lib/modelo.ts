@@ -53,3 +53,12 @@ export function calcularRutas(g: Grafo, m: Modelo, o: number, d: number): Rutas 
     esfuerzo: calcular(g, m.E, o, d),
   };
 }
+
+const ALTERNATIVAS_RUTA: (keyof Rutas)[] = ['personalizada', 'tiempo', 'distancia', 'esfuerzo'];
+
+/** Otras alternativas que hacen exactamente el mismo recorrido que `id` (en el orden de la lista). */
+export function rutasIguales(rutas: Rutas, id: keyof Rutas): (keyof Rutas)[] {
+  const recorrido = rutas[id].ruta?.join('-');
+  if (!recorrido) return [];
+  return ALTERNATIVAS_RUTA.filter((otra) => otra !== id && rutas[otra].ruta?.join('-') === recorrido);
+}

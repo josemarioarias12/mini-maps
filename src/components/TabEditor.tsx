@@ -2,14 +2,13 @@ import { useState } from 'react';
 import type { Calle, Grafo } from '../lib/tipos';
 import { Aviso, Seccion, clBoton, clBotonPrimario, clInput } from './ui/basicos';
 import { tieneCoordenadas } from '../lib/geo';
+import { CampoNumero } from './ui/CampoNumero';
 
 interface Props {
   grafo: Grafo;
   setGrafo: (g: Grafo) => void;
   onRestablecer: () => void;
 }
-
-const num = (v: string, min: number, max: number): number => Math.min(max, Math.max(min, Number(v) || min));
 
 /** Genera una sigla única de 3 letras a partir del nombre. */
 function siglaUnica(nombre: string, existentes: string[]): string {
@@ -68,19 +67,19 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
           {geo ? (
             <>
               <label className="text-xs">Latitud
-                <input className={clInput} type="number" step={0.001} min={9} max={11} value={lat} onChange={(e) => setLat(num(e.target.value, 9, 11))} />
+                <CampoNumero className={clInput} min={9} max={11} valor={lat} onConfirmar={setLat} />
               </label>
               <label className="text-xs">Longitud
-                <input className={clInput} type="number" step={0.001} min={-86} max={-83} value={lng} onChange={(e) => setLng(num(e.target.value, -86, -83))} />
+                <CampoNumero className={clInput} min={-86} max={-83} valor={lng} onConfirmar={setLng} />
               </label>
             </>
           ) : (
             <>
               <label className="text-xs">X (0-1000)
-                <input className={clInput} type="number" min={0} max={1000} value={x} onChange={(e) => setX(num(e.target.value, 0, 1000))} />
+                <CampoNumero className={clInput} min={0} max={1000} valor={x} onConfirmar={setX} />
               </label>
               <label className="text-xs">Y (0-620)
-                <input className={clInput} type="number" min={0} max={620} value={y} onChange={(e) => setY(num(e.target.value, 0, 620))} />
+                <CampoNumero className={clInput} min={0} max={620} valor={y} onConfirmar={setY} />
               </label>
             </>
           )}
@@ -99,13 +98,13 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
             </label>
           ))}
           <label className="text-xs">Distancia (km)
-            <input className={clInput} type="number" min={0.1} step={0.5} value={nueva.d} onChange={(e) => setNueva({ ...nueva, d: num(e.target.value, 0.1, 999) })} />
+            <CampoNumero className={clInput} min={0.1} max={999} valor={nueva.d} onConfirmar={(d) => setNueva({ ...nueva, d })} />
           </label>
           <label className="text-xs">Tiempo (min)
-            <input className={clInput} type="number" min={1} value={nueva.t} onChange={(e) => setNueva({ ...nueva, t: num(e.target.value, 1, 999) })} />
+            <CampoNumero className={clInput} min={1} max={999} valor={nueva.t} onConfirmar={(t) => setNueva({ ...nueva, t })} />
           </label>
           <label className="text-xs">Esfuerzo (1-10)
-            <input className={clInput} type="number" min={1} max={10} value={nueva.e} onChange={(e) => setNueva({ ...nueva, e: num(e.target.value, 1, 10) })} />
+            <CampoNumero className={clInput} min={1} max={10} valor={nueva.e} onConfirmar={(e) => setNueva({ ...nueva, e })} />
           </label>
           <div className="flex items-end"><button className={clBotonPrimario} onClick={agregarCalle}>Agregar calle</button></div>
         </div>
@@ -117,16 +116,14 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
             <div key={`${c.a}-${c.b}`} className="flex items-center gap-1 text-xs">
               <span className="w-16 shrink-0 font-mono">{nom(c.a)}–{nom(c.b)}</span>
               {(['d', 't', 'e'] as const).map((campo) => (
-                <input
+                <CampoNumero
                   key={campo}
                   aria-label={`${campo === 'd' ? 'Distancia' : campo === 't' ? 'Tiempo' : 'Esfuerzo'} de ${c.a} a ${c.b}`}
                   className="w-14 rounded border border-slate-300 bg-white px-1 py-0.5 dark:border-slate-700 dark:bg-slate-900"
-                  type="number"
                   min={campo === 'd' ? 0.1 : 1}
                   max={campo === 'e' ? 10 : 999}
-                  step={campo === 'd' ? 0.5 : 1}
-                  value={c[campo]}
-                  onChange={(e) => editarCalle(i, campo, num(e.target.value, campo === 'd' ? 0.1 : 1, campo === 'e' ? 10 : 999))}
+                  valor={c[campo]}
+                  onConfirmar={(n) => editarCalle(i, campo, n)}
                 />
               ))}
               <button className="px-1 text-red-600" aria-label={`Eliminar calle ${c.a}-${c.b}`} onClick={() => eliminarCalle(i)}>✕</button>

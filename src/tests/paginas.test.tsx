@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Guia from '../pages/Guia';
 import Landing from '../pages/Landing';
@@ -70,6 +70,21 @@ describe('Las páginas se muestran sin errores', () => {
     expect(useApp.getState().destino).toBe('CAR');
     expect(useApp.getState().controles).toEqual({ corta: 70, rapido: 20, tranquilo: 10 });
     expect(screen.getAllByText('Personalizada').length).toBeGreaterThan(0);
+  });
+
+  it('Mapa: deshacer una edición con «¿Hasta dónde llego?» abierto no rompe la página', () => {
+    useApp.getState().restablecer();
+    useApp.setState({ vista: 'alcance', origen: 'SAN', tMax: 60, tourVisto: true, tourActivo: false });
+    montar('/mapa', <MapaPage />);
+    const g = useApp.getState().grafo;
+    // p. ej. se pulsa «Deshacer» del aviso después de abrir la isócrona: el grafo pierde lugares
+    expect(() =>
+      act(() => {
+        useApp.setState({ grafo: { lugares: g.lugares.slice(0, 6), calles: g.calles.filter((c) => g.lugares.slice(0, 6).some((l) => l.id === c.a) && g.lugares.slice(0, 6).some((l) => l.id === c.b)) } });
+      }),
+    ).not.toThrow();
+    expect(screen.getByText(/¿Hasta dónde llego\?/)).toBeTruthy();
+    useApp.getState().restablecer();
   });
 
   it('Mapa: Esc vuelve a la ruta desde una vista secundaria', () => {
