@@ -111,6 +111,16 @@ describe('lib-datos: validación', () => {
     expect(validar({ lugares: cerca, calles: [{ a: 'A', b: 'B', d: 0.047, t: 0.1, e: 1 }] })).toEqual([]);
     expect(validar({ lugares, calles: [{ a: 'A', b: 'B', d: 5, t: 10, e: 3 }, { a: 'B', b: 'C', d: 6, t: 10, e: 3 }] }).some((e) => e.includes('menor que la línea recta'))).toBe(true);
   });
+  it('el conector de un lugar con un acceso extra no se mide como una calle (no se maneja: es la llegada al lugar)', () => {
+    const conAcceso = [{ ...lugares[0], acceso: [-84.1, 9.9] as [number, number] }, lugares[1], lugares[2], { id: 'A@2', lat: 9.905, lng: -84.1 }];
+    const calles = [
+      { a: 'A', b: 'B', d: 6, t: 10, e: 3 },
+      { a: 'B', b: 'C', d: 6, t: 10, e: 3 },
+      { a: 'A', b: 'A@2', d: 0.001, t: 0.02, e: 1, conector: true },
+      { a: 'A@2', b: 'B', d: 5, t: 9, e: 3 },
+    ];
+    expect(validar({ lugares: conAcceso, calles })).toEqual([]);
+  });
   it('las calles de un lugar empiezan en su acceso (no en el centro del lugar, donde va el marcador)', () => {
     const conAcceso = [{ ...lugares[0], acceso: [-84.1, 9.94] as [number, number] }, lugares[1], lugares[2]];
     const calles = [{ a: 'A', b: 'B', d: 1.2, t: 3, e: 3 }, { a: 'B', b: 'C', d: 6, t: 10, e: 3 }]; // A está a 1.1 km de B por su acceso

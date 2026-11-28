@@ -189,7 +189,7 @@ export function validar({ lugares, calles }) {
     const rectaKm = haversineM([A.lng, A.lat], [B.lng, B.lat]) / 1000;
     if (!(c.d > 0) || !(c.t > 0)) errores.push(`${nombre}: distancia o tiempo no positivos.`);
     // Holgura del 2 % y de 5 m: posiciones y distancias se guardan redondeadas a ~1 m (en calles de pocos metros pesa).
-    if (c.d < rectaKm * 0.98 - HOLGURA_REDONDEO_KM) errores.push(`${nombre}: la distancia por calle (${c.d} km) es menor que la línea recta (${rectaKm.toFixed(2)} km).`);
+    if (!c.conector && c.d < rectaKm * 0.98 - HOLGURA_REDONDEO_KM) errores.push(`${nombre}: la distancia por calle (${c.d} km) es menor que la línea recta (${rectaKm.toFixed(2)} km).`);
     if (c.d > 80) errores.push(`${nombre}: distancia sospechosa (${c.d} km).`);
     if (!Number.isInteger(c.e) || c.e < 1 || c.e > 10) errores.push(`${nombre}: esfuerzo fuera de [1,10] (${c.e}).`);
   }

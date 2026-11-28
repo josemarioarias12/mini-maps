@@ -72,7 +72,7 @@ describe('Red vial: las intersecciones no se ofrecen como lugares', () => {
 
   it('«Sobre los datos» explica los cruces copiados por giros prohibidos (I1 e I1~2) y los cuenta como un solo cruce', () => {
     const conCopia: Grafo = {
-      lugares: [...RED.lugares, { ...RED.lugares[3], id: 'I1~2' }],
+      lugares: [...RED.lugares, { ...RED.lugares[3], id: 'I1~2' }, { ...RED.lugares[3], id: 'P@1', nombre: 'Acceso a Santa Ana' }],
       calles: [...RED.calles, { a: 'P', b: 'I1~2', d: 8, t: 9, e: 3, unaVia: true }],
     };
     useApp.setState({ grafo: conCopia });

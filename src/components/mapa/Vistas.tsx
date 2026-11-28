@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Calculos } from '../../hooks/useCalculos';
 import { accesibilidadDe, componentes, esConexo, lugaresAislados, recorridos, tramosMinimos } from '../../lib/accesibilidad';
 import { T_MAX_ISOCRONA } from '../../lib/enlaces';
-import { cruceFisico, esLugar, lugaresVisibles } from '../../lib/lugares';
+import { cruceFisico, esAccesoDeLugar, esLugar, lugaresVisibles } from '../../lib/lugares';
 import { potencia, submatriz } from '../../lib/matrices';
 import { reproyectar } from '../../data/real';
 import { FUENTE_ELEVACION, META_DATOS, DATOS_REALES } from '../../data/datasetActivo';
@@ -208,9 +208,8 @@ export function VistaDatos() {
   const s = useApp();
   const lugares = lugaresVisibles(s.grafo);
   const vertices = s.grafo.lugares.filter((l) => !esLugar(l));
-  const idsLugar = new Set(lugares.map((l) => l.id));
-  // Cruces físicos: sin contar las copias (I018~2) ni el acceso de cada lugar en la calle (SAB~1).
-  const intersecciones = new Set(vertices.map((l) => cruceFisico(l.id)).filter((id) => !idsLugar.has(id))).size;
+  // Cruces físicos: sin contar las copias (I018~2) ni los accesos de cada lugar en la calle (SAB@1, SAB@2…).
+  const intersecciones = new Set(vertices.map((l) => cruceFisico(l.id)).filter((id) => !esAccesoDeLugar(id))).size;
   const copiados = new Set(vertices.filter((l) => cruceFisico(l.id) !== l.id).map((l) => cruceFisico(l.id))).size;
   return (
     <EncabezadoVista titulo="Sobre los datos" subtitulo="Qué es real y qué es una estimación en este mapa.">

@@ -61,12 +61,22 @@ interface Props {
 const DURACION_MS = 9000;
 const MIN_TRAMO_A_PIE_M = 15;
 
-/** Trazos del marcador del origen y del destino a su acceso en carro (si están separados). */
-function tramosAPie(q: Pick<Props, 'grafo' | 'origen' | 'destino' | 'vista'>): LngLat[][] {
-  const ids = [q.origen, q.vista === 'alcance' ? null : q.destino];
-  return q.grafo.lugares
-    .filter((l) => ids.includes(l.id) && l.acceso && l.lat !== undefined && l.lng !== undefined)
-    .map((l): LngLat[] => [[l.lng as number, l.lat as number], l.acceso as LngLat])
+/**
+ * Trazos a pie del marcador del origen y del destino hasta donde el carro arranca o se detiene: el primer y el
+ * último punto de la ruta (un lugar puede tener varios accesos y cada ruta usa el que le queda de frente). Sin
+ * ruta, hasta su acceso principal.
+ */
+function tramosAPie(q: Pick<Props, 'grafo' | 'origen' | 'destino' | 'vista' | 'ruta'>): LngLat[][] {
+  const extremos: [string | null, LngLat | undefined][] = [
+    [q.origen, q.ruta?.[0]],
+    [q.vista === 'alcance' ? null : q.destino, q.ruta?.[q.ruta.length - 1]],
+  ];
+  return extremos
+    .flatMap(([id, enRuta]): LngLat[][] => {
+      const l = q.grafo.lugares.find((x) => x.id === id);
+      const calle = enRuta ?? l?.acceso;
+      return l && calle && l.lat !== undefined && l.lng !== undefined ? [[[l.lng, l.lat], calle]] : [];
+    })
     .filter(([a, b]) => distanciaKm(a, b) * 1000 > MIN_TRAMO_A_PIE_M);
 }
 /** Al mover el tiempo de la isócrona se espera a que el control se quede quieto antes de reencuadrar. */

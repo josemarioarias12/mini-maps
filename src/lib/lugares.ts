@@ -12,5 +12,8 @@ export const lugaresVisibles = (g: Grafo): Lugar[] => g.lugares.filter(esLugar);
  */
 export const cruceFisico = (id: string): string => id.split('~')[0];
 
+/** ¿El vértice es un acceso de un lugar en la calle (SAB@1, SAB@2…) y no un cruce de calles? */
+export const esAccesoDeLugar = (id: string): boolean => cruceFisico(id).includes('@');
+
 /** Por vértice: ¿es un lugar terminal (una ruta no lo atraviesa)? Sin la marca (ejercicios, editor), ninguno lo es. */
 export const terminales = (g: Grafo): boolean[] => g.lugares.map((l) => Boolean(l.terminal));

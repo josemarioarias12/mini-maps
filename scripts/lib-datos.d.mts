@@ -22,5 +22,5 @@ export function congestionDeCalle(calle: { corredor: string; puntoMedio: Punto }
 export function esConexoLista(ids: string[], calles: { a: string; b: string; unaVia?: boolean }[]): boolean;
 export function validar(datos: {
   lugares: { id: string; lat: number; lng: number; acceso?: Punto }[];
-  calles: { a: string; b: string; d: number; t: number; e: number; unaVia?: boolean }[];
+  calles: { a: string; b: string; d: number; t: number; e: number; unaVia?: boolean; conector?: boolean }[];
 }): string[];

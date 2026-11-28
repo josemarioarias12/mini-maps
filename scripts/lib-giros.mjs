@@ -14,12 +14,18 @@
 // atraviesa un lugar que no sea el origen (lib/dijkstra.ts). Por eso aquí nunca se copian.
 import { haversineM } from './lib-datos.mjs';
 
-const SUFIJO_COPIA = '~'; // I018~2: otra copia del cruce I018; SAB~1: el acceso del lugar SAB
+const SUFIJO_COPIA = '~'; // I018~2: otra copia del cruce I018
 const DENTRO_DEL_CRUCE_M = 40; // un acceso a menos de esto de un cruce fusionado está dentro de él (ver RADIO_INTERCAMBIO_M)
 const VELOCIDAD_CONECTOR_MS = 8; // del centro del cruce al acceso, despacio
+// Un acceso extra debe caer sobre una calle de la red: aquí la red aún tiene las coordenadas de OpenStreetMap, así
+// que cae a ~1 m; la otra calzada de una vía dividida está a 7–9 m (si no está en la red, el acceso no sirve).
+const SOBRE_LA_CALLE_M = 3;
+const MISMO_ACCESO_M = 6; // un acceso extra a menos de esto de otro acceso del lugar es el mismo (ver lib-acceso)
+const EN_EL_EXTREMO_M = 1; // si cae en el extremo de la calle, ese vértice es el acceso (no se parte la calle)
 
 const original = (id) => id.split(SUFIJO_COPIA)[0];
-const accesoDe = (lugar) => `${lugar}${SUFIJO_COPIA}1`; // las copias de cruces empiezan en ~2
+// SAB@1, SAB@2…: accesos del lugar SAB, cada uno su propio cruce (un giro prohibido en uno no vale para los otros).
+const accesoDe = (lugar, k = 1) => `${lugar}@${k}`;
 
 /** Todas las calles como de una vía (las de doble sentido se separan en ida y vuelta, con el trazado invertido). */
 const enUnSentido = (aristas) =>
@@ -125,16 +131,76 @@ function unirAlCruce(red, lugar) {
   return { ...red, aristas: [...red.aristas.filter((x) => !propias.includes(x)), conector] };
 }
 
+const largo = (linea) => linea.slice(1).reduce((t, p, i) => t + haversineM(linea[i], p), 0);
+
+/** Punto de la calle más cercano a `p`: índice del segmento, punto y distancia (proyección plana local). */
+function masCercano(coords, p) {
+  const kx = 111_320 * Math.cos((p[1] * Math.PI) / 180);
+  const ky = 110_574;
+  let mejor = null;
+  for (let i = 1; i < coords.length; i++) {
+    const [a, b] = [coords[i - 1], coords[i]];
+    const [ax, ay, bx, by] = [(a[0] - p[0]) * kx, (a[1] - p[1]) * ky, (b[0] - p[0]) * kx, (b[1] - p[1]) * ky];
+    const [dx, dy] = [bx - ax, by - ay];
+    const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy)));
+    const distanciaM = Math.hypot(ax + t * dx, ay + t * dy);
+    if (!mejor || distanciaM < mejor.distanciaM) mejor = { i, punto: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], distanciaM };
+  }
+  return mejor;
+}
+
+/** Parte la calle `x` en `punto` (sobre su segmento `i`) con el vértice `id`; distancia y tiempo se reparten. */
+function partirEn(x, i, punto, id) {
+  const primera = [...x.coords.slice(0, i), punto];
+  const f = largo(primera) / Math.max(largo(x.coords), 1e-9);
+  const parte = (a, b, coords, g) => ({ ...x, a, b, coords, distanciaM: x.distanciaM * g, duracionS: x.duracionS * g });
+  return [parte(x.a, id, primera, f), parte(id, x.b, [punto, ...x.coords.slice(i)], 1 - f)];
+}
+
+/** Vértices por los que el lugar ya se une a la calle (sus conectores). */
+const accesosActuales = (red, lugar) =>
+  red.aristas.filter((x) => x.conector && (x.a === lugar || x.b === lugar)).map((x) => red.vertices.find((v) => v.id === (x.a === lugar ? x.b : x.a)));
+
 /**
- * Cada lugar pasa a ser un TERMINAL: sus calles van a un cruce de acceso en el mismo punto de la calle (L~1), unido
- * al lugar por un conector de 1 m (o el lugar se une directo al cruce si su acceso queda dentro de él). Las rutas
- * empiezan o terminan en el lugar y la calle sigue por su acceso.
+ * Acceso extra `q` del lugar: la calle de la red sobre la que cae (a ≤ 3 m) se parte en ese punto con un cruce de
+ * acceso (o, si cae en un extremo, ese vértice es el acceso) y el lugar se une a él con un conector. Se ignora si no
+ * cae sobre ninguna calle de la red o si repite un acceso que el lugar ya tiene.
  */
-export const comoTerminales = (red) =>
-  red.vertices
-    .filter((v) => v.tipo === 'lugar')
-    .map((v) => v.id)
-    .reduce((actual, lugar) => unirAlCruce(actual, lugar) ?? separarAcceso(actual, lugar), red);
+function agregarAcceso(red, lugar, q, k) {
+  const calles = red.aristas.filter((x) => !x.conector);
+  const cercana = calles.map((x) => ({ x, ...masCercano(x.coords, q) })).sort((m, n) => m.distanciaM - n.distanciaM)[0];
+  if (!cercana || cercana.distanciaM > SOBRE_LA_CALLE_M) return red;
+  const { x, i, punto } = cercana;
+  if (accesosActuales(red, lugar).some((v) => haversineM([v.lng, v.lat], punto) < MISMO_ACCESO_M)) return red;
+  const conector = (v, p) => ({ a: lugar, b: v, coords: [p, p], distanciaM: 1, duracionS: 1, corredor: '', unaVia: false, conector: true });
+  const extremo = [x.a, x.b].find((v) => {
+    const V = red.vertices.find((w) => w.id === v);
+    return V.tipo !== 'lugar' && haversineM([V.lng, V.lat], punto) <= EN_EL_EXTREMO_M;
+  });
+  if (extremo) return { ...red, aristas: [...red.aristas, conector(extremo, punto)] };
+  const id = accesoDe(lugar, k);
+  const L = red.vertices.find((v) => v.id === lugar);
+  return {
+    ...red,
+    vertices: [...red.vertices, { ...L, id, tipo: 'interseccion', nombre: `Acceso a ${L.nombre ?? lugar}`, lng: punto[0], lat: punto[1] }],
+    aristas: [...red.aristas.filter((y) => y !== x), ...partirEn(x, i, punto, id), conector(id, punto)],
+  };
+}
+
+/**
+ * Cada lugar pasa a ser un TERMINAL: sus calles van a un cruce de acceso en el mismo punto de la calle (L@1), unido
+ * al lugar por un conector de 1 m (o el lugar se une directo al cruce si su acceso queda dentro de él). Las rutas
+ * empiezan o terminan en el lugar y la calle sigue por su acceso. `accesosExtra` (lugar → puntos): otros accesos del
+ * lugar (p. ej. la otra calzada de una vía dividida); cada ruta usa el que le queda de frente según de dónde viene.
+ */
+export function comoTerminales(red, { accesosExtra = new Map() } = {}) {
+  const lugares = red.vertices.filter((v) => v.tipo === 'lugar').map((v) => v.id);
+  const conPrincipal = lugares.reduce((actual, lugar) => unirAlCruce(actual, lugar) ?? separarAcceso(actual, lugar), red);
+  return lugares.reduce(
+    (actual, lugar) => (accesosExtra.get(lugar) ?? []).reduce((r, q, j) => agregarAcceso(r, lugar, q, j + 2), actual),
+    conPrincipal,
+  );
+}
 
 /**
  * Quita los `sentidos` ({a, b}: ir de a hacia b) que no se pueden manejar: una calle de doble sentido queda de una

@@ -91,13 +91,32 @@ describe('Mapa real: red vial con intersecciones', () => {
 });
 
 describe('Mapa real: acceso de los lugares', () => {
-  it('une con un trazo punteado el marcador del origen y del destino con su acceso (donde empieza la ruta)', async () => {
+  it('sin ruta, une con un trazo punteado el marcador del origen y del destino con su acceso principal', async () => {
     const conAccesos = {
       ...GRAFO,
       lugares: GRAFO.lugares.map((l) => (l.id === 'SAN' || l.id === 'CAR' ? { ...l, acceso: [(l.lng as number) + 0.003, (l.lat as number) + 0.002] as [number, number] } : l)),
     };
-    const { mapa } = await montar(propsBase({ grafo: conAccesos, origen: 'SAN', destino: 'CAR' }));
+    const { mapa } = await montar(propsBase({ grafo: conAccesos, origen: 'SAN', destino: 'CAR', ruta: null }));
     expect((mapa.getSource('accesos')?.data as { features: unknown[] }).features).toHaveLength(2);
+  });
+});
+
+describe('Mapa real: el tramo a pie llega a donde empieza o termina la ruta (no a un punto fijo)', () => {
+  it('con varios accesos, une el marcador con el acceso que usa la ruta', async () => {
+    const conAccesos = {
+      ...GRAFO,
+      lugares: GRAFO.lugares.map((l) => (l.id === 'SAN' || l.id === 'CAR' ? { ...l, acceso: [(l.lng as number) + 0.003, (l.lat as number) + 0.002] as [number, number] } : l)),
+    };
+    const san = GRAFO.lugares.find((l) => l.id === 'SAN')!;
+    const car = GRAFO.lugares.find((l) => l.id === 'CAR')!;
+    const inicio: LngLat = [(san.lng as number) - 0.002, (san.lat as number) - 0.001]; // otro acceso de Santa Ana
+    const fin: LngLat = [(car.lng as number) - 0.002, (car.lat as number) + 0.001]; // y otro de Cartago
+    const { mapa } = await montar(propsBase({ grafo: conAccesos, origen: 'SAN', destino: 'CAR', ruta: [inicio, RUTA[1], fin] }));
+    const tramos = (mapa.getSource('accesos')?.data as { features: { geometry: { coordinates: LngLat[] } }[] }).features.map((f) => f.geometry.coordinates);
+    expect(tramos).toEqual([
+      [[san.lng, san.lat], inicio],
+      [[car.lng, car.lat], fin],
+    ]);
   });
 });
 

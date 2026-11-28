@@ -41,18 +41,38 @@ export function geometriaOrientada(g: Grafo, c: Calle, desde: string): LngLat[] 
   return (orientada ? geo : [...geo].reverse()).map((p) => [p[0], p[1]] as LngLat);
 }
 
+const MISMO_PUNTO_KM = 0.003; // dos puntos del trazo a menos de 3 m son el mismo punto de la calle
+const RADIO_CRUCE_KM = 0.04; // radio de un cruce fusionado (RADIO_INTERCAMBIO_M en scripts/generar-datos.mjs)
+
+/**
+ * Une el tramo de la calle siguiente al trazo. Si el trazo llega al centro de un cruce fusionado (fuera de la
+ * calzada) y la calle siguiente sale de ahí regresando por donde entró, esa ida y vuelta no se dibuja: el carro sigue
+ * de largo. Solo se busca en la unión de las dos calles y a lo sumo a 40 m del cruce a cada lado; una vuelta en U de
+ * verdad no pasa así por un cruce (no es un giro legal: scripts/lib-legalidad.mjs).
+ */
+function unirSinGancho(trazo: LngLat[], tramo: LngLat[]): LngLat[] {
+  if (!trazo.length) return tramo;
+  let atras = 0;
+  for (let i = trazo.length - 2; i >= 0; i--) {
+    atras += distanciaKm(trazo[i], trazo[i + 1]);
+    if (atras > RADIO_CRUCE_KM) break;
+    let adelante = 0;
+    for (let j = 1; j < tramo.length; j++) {
+      adelante += distanciaKm(tramo[j - 1], tramo[j]);
+      if (adelante > RADIO_CRUCE_KM) break;
+      if (distanciaKm(trazo[i], tramo[j]) < MISMO_PUNTO_KM) return [...trazo.slice(0, i + 1), ...tramo.slice(j + 1)];
+    }
+  }
+  return [...trazo, ...tramo.slice(1)];
+}
+
 /** Trazado completo de una ruta (índices de lugares) uniendo el trazado real de cada calle. */
 export function trazarRuta(g: Grafo, ruta: number[]): LngLat[] {
-  const salida: LngLat[] = [];
-  for (let i = 0; i < ruta.length - 1; i++) {
-    const de = g.lugares[ruta[i]].id;
-    const a = g.lugares[ruta[i + 1]].id;
-    const c = calleEntre(g, de, a);
-    if (!c) continue;
-    const tramo = geometriaOrientada(g, c, de);
-    salida.push(...(salida.length ? tramo.slice(1) : tramo));
-  }
-  return salida;
+  return ruta.slice(0, -1).reduce<LngLat[]>((trazo, v, i) => {
+    const de = g.lugares[v].id;
+    const c = calleEntre(g, de, g.lugares[ruta[i + 1]].id);
+    return c ? unirSinGancho(trazo, geometriaOrientada(g, c, de)) : trazo;
+  }, []);
 }
 
 export function longitudKm(coords: LngLat[]): number {

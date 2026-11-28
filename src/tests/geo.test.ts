@@ -132,6 +132,56 @@ describe('Isócrona en el mapa', () => {
   });
 });
 
+describe('Trazado de la ruta: sin idas y vueltas dentro de un cruce', () => {
+  it('si el trazo entra al centro del cruce y vuelve al mismo punto de la calle, ese gancho no se dibuja', () => {
+    // La calle baja por x = 0; el centro del cruce (I) está 15 m al este: el trazo va 0,0 → I → 0,0 y sigue.
+    const m: [number, number] = [-84.1, 9.9];
+    const centro: [number, number] = [-84.09986, 9.9];
+    const conGancho: Grafo = {
+      lugares: [
+        { id: 'A', nombre: 'A', x: 0, y: 0, lat: 9.91, lng: -84.1 },
+        { id: 'I', nombre: 'Cruce', x: 0, y: 0, lat: 9.9, lng: -84.09986, tipo: 'interseccion' },
+        { id: 'B', nombre: 'B', x: 0, y: 0, lat: 9.89, lng: -84.1 },
+      ],
+      calles: [
+        { a: 'A', b: 'I', d: 1.1, t: 2, e: 1, geometria: [[-84.1, 9.91], m, centro] },
+        { a: 'I', b: 'B', d: 1.1, t: 2, e: 1, geometria: [centro, m, [-84.1, 9.89]] },
+      ],
+    };
+    expect(trazarRuta(conGancho, [0, 1, 2])).toEqual([[-84.1, 9.91], m, [-84.1, 9.89]]);
+  });
+
+  it('una ida y vuelta que se aleja más que un cruce (60 m) es parte del viaje y se dibuja', () => {
+    const m: [number, number] = [-84.1, 9.9];
+    const lejos: [number, number] = [-84.09945, 9.9]; // 60 m al este
+    const g: Grafo = {
+      lugares: [
+        { id: 'A', nombre: 'A', x: 0, y: 0, lat: 9.91, lng: -84.1 },
+        { id: 'I', nombre: 'Cruce', x: 0, y: 0, lat: 9.9, lng: -84.09945, tipo: 'interseccion' },
+        { id: 'B', nombre: 'B', x: 0, y: 0, lat: 9.89, lng: -84.1 },
+      ],
+      calles: [
+        { a: 'A', b: 'I', d: 1.2, t: 2, e: 1, geometria: [[-84.1, 9.91], m, lejos] },
+        { a: 'I', b: 'B', d: 1.2, t: 2, e: 1, geometria: [lejos, m, [-84.1, 9.89]] },
+      ],
+    };
+    expect(trazarRuta(g, [0, 1, 2])).toHaveLength(5);
+  });
+
+  it('una vuelta dentro de una misma calle (p. ej. una rotonda) no se toca', () => {
+    const m: [number, number] = [-84.1, 9.9];
+    const vuelta: LngLat[] = [[-84.1, 9.91], m, [-84.09985, 9.90005], [-84.09985, 9.89995], [-84.100005, 9.9], [-84.1, 9.89]];
+    const g: Grafo = {
+      lugares: [
+        { id: 'A', nombre: 'A', x: 0, y: 0, lat: 9.91, lng: -84.1 },
+        { id: 'B', nombre: 'B', x: 0, y: 0, lat: 9.89, lng: -84.1 },
+      ],
+      calles: [{ a: 'A', b: 'B', d: 2.2, t: 4, e: 1, geometria: vuelta }],
+    };
+    expect(trazarRuta(g, [0, 1])).toEqual(vuelta);
+  });
+});
+
 describe('Isócrona: un lugar al que no se llega a tiempo no queda sombreado', () => {
   it('aunque una calle alcanzable pase cerca, la zona deja un hueco alrededor del lugar', () => {
     // A (origen) y, a 300 m, el lugar L: solo se llega a L por una calle larga (20 min), así que en 5 min no.

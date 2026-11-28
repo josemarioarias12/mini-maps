@@ -127,9 +127,9 @@ describe('separarGiros: un cruce con un giro prohibido se representa con dos vé
 describe('comoTerminales: un lugar es origen o destino, unido por un conector a su acceso en la calle', () => {
   it('las calles del lugar pasan a un cruce de acceso en el mismo punto, unido al lugar por un conector de doble sentido', () => {
     const red = comoTerminales(T);
-    expect(red.vertices.find((v) => v.id === 'P~1')).toMatchObject({ tipo: 'interseccion', lng: pP[0], lat: pP[1] });
-    expect(red.aristas.filter((x) => x.a === 'P' || x.b === 'P')).toEqual([expect.objectContaining({ a: 'P', b: 'P~1', conector: true, unaVia: false })]);
-    expect(red.aristas.some((x) => x.a === 'P~1' && x.b === 'I')).toBe(true);
+    expect(red.vertices.find((v) => v.id === 'P@1')).toMatchObject({ tipo: 'interseccion', lng: pP[0], lat: pP[1] });
+    expect(red.aristas.filter((x) => x.a === 'P' || x.b === 'P')).toEqual([expect.objectContaining({ a: 'P', b: 'P@1', conector: true, unaVia: false })]);
+    expect(red.aristas.some((x) => x.a === 'P@1' && x.b === 'I')).toBe(true);
     expect(red.vertices.filter((v) => v.tipo === 'lugar').map((v) => v.id)).toEqual(['P', 'Q', 'R']);
   });
 
@@ -140,10 +140,42 @@ describe('comoTerminales: un lugar es origen o destino, unido por un conector a 
       aristas: [calle('I', 'A', pI, pA, true, 12), calle('A', 'I', pA, pI, true, 12), calle('I', 'Q', pI, pQ)],
     };
     const res = comoTerminales(red);
-    expect(res.vertices.map((v) => v.id)).toEqual(['A', 'I', 'Q', 'Q~1']); // A no necesita «A~1»
+    expect(res.vertices.map((v) => v.id)).toEqual(['A', 'I', 'Q', 'Q@1']); // A no necesita «A@1»
     const delLugar = res.aristas.filter((x) => x.a === 'A' || x.b === 'A');
     expect(delLugar).toEqual([expect.objectContaining({ a: 'A', b: 'I', conector: true, unaVia: false })]);
     expect(delLugar[0].distanciaM).toBeCloseTo(8, 0);
+  });
+});
+
+describe('comoTerminales: un lugar con varios accesos (p. ej. una en cada calzada)', () => {
+  it('cada acceso extra parte la calle donde cae y se une al lugar con su propio conector', () => {
+    // Q tiene, además de su acceso, otro sobre la calle P–I (a 500 m de P).
+    const red = comoTerminales(T, { accesosExtra: new Map([['Q', [en(500, 3)]]]) });
+    expect(red.vertices.find((v) => v.id === 'Q@2')).toMatchObject({ tipo: 'interseccion' });
+    expect(red.aristas.filter((x) => x.conector).map((x) => `${x.a}-${x.b}`).sort()).toEqual(['P-P@1', 'Q-Q@1', 'Q-Q@2', 'R-R@1']);
+    const partes = red.aristas.filter((x) => (x.a === 'P@1' && x.b === 'Q@2') || (x.a === 'Q@2' && x.b === 'I'));
+    expect(partes).toHaveLength(2);
+    expect(partes.reduce((t, x) => t + x.distanciaM, 0)).toBeCloseTo(1000, 0); // la calle se reparte, no crece
+  });
+
+  it('un acceso extra que no cae sobre ninguna calle de la red se ignora', () => {
+    const red = comoTerminales(T, { accesosExtra: new Map([['Q', [en(500, 300)]]]) });
+    expect(red.vertices.some((v) => v.id === 'Q@2')).toBe(false);
+  });
+
+  it('un acceso extra a unos metros de una calle de la red (p. ej. la otra calzada, que no está en la red) se ignora', () => {
+    const red = comoTerminales(T, { accesosExtra: new Map([['Q', [en(500, 6)]]]) });
+    expect(red.vertices.some((v) => v.id === 'Q@2')).toBe(false);
+  });
+
+  it('un acceso extra que cae sobre el acceso principal no duplica el conector', () => {
+    const red = comoTerminales(T, { accesosExtra: new Map([['P', [en(0.5, 1)]]]) });
+    expect(red.aristas.filter((x) => x.conector && (x.a === 'P' || x.b === 'P'))).toHaveLength(1);
+  });
+
+  it('dos accesos extra en el mismo punto dan un solo acceso', () => {
+    const red = comoTerminales(T, { accesosExtra: new Map([['Q', [en(500, 0), en(500.5, 1)]]]) });
+    expect(red.aristas.filter((x) => x.conector && (x.a === 'Q' || x.b === 'Q')).map((x) => x.b).sort()).toEqual(['Q@1', 'Q@2']);
   });
 });
 

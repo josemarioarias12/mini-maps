@@ -6,8 +6,9 @@
  * las aristas representan las calles que conectan esos lugares». Con calles reales el grafo es DIRIGIDO donde hace
  * falta: una calle de una sola vía solo se recorre en su sentido (los ejemplos del documento siguen sin dirección).
  * La red se arma así:
- *  0. El carro llega a cada lugar por su ACCESO: el punto de una calle pública (clasificación de OpenStreetMap,
- *     vía Overpass) más cercano al centro del lugar. Nunca por calles internas de un parque o de una cuadra.
+ *  0. El carro llega a cada lugar por sus ACCESOS: los puntos de las calles públicas (clasificación de
+ *     OpenStreetMap, vía Overpass) más cercanos al centro del lugar, uno por calle (p. ej. uno en cada calzada).
+ *     Nunca por calles internas de un parque o de una cuadra. Cada ruta usa el que le queda de frente.
  *  1. OSRM (router.project-osrm.org, perfil «driving») da las rutas en carro entre todos los pares ORDENADOS
  *     de accesos (ida y vuelta: hay calles de una sola vía), con sus alternativas: trazado real, distancia y
  *     tiempo de cada tramo y nombre de cada vía.
@@ -34,7 +35,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { calcularEsfuerzo, congestionDeCalle, haversineM, perfilAltimetrico, remuestrear, simplificar, validar } from './lib-datos.mjs';
-import { elegirAcceso, segmentosPublicos } from './lib-acceso.mjs';
+import { elegirAccesos, segmentosPublicos } from './lib-acceso.mjs';
 import { comoTerminales, quitarSentidos, separarGiros, soloLoQueSirve } from './lib-giros.mjs';
 import { controlDeCalle, controlDeGiro, controlDeVuelta, esDesvio, giros } from './lib-legalidad.mjs';
 import { construirRed, tramosDeRuta } from './lib-red.mjs';
@@ -50,8 +51,6 @@ const CACHE = process.env.CACHE_DIR ? resolve(process.env.CACHE_DIR) : resolve(A
 const RADIO_INTERCAMBIO_M = 40; // nodos de un mismo cruce (las dos calzadas de una vía dividida); menos que una cuadra (~100 m)
 const PASO_ALTITUD_M = 200; // una altitud cada 200 m de calle
 const MAX_PUNTOS_TRAZADO = 400; // tope de seguridad: con la tolerancia inicial de 2 m casi ninguna calle llega; el trazado no se sale de la vía
-// A estas vías no se entra en cualquier punto (solo por sus rampas): no sirven como acceso a un lugar.
-const AUTOPISTAS = ['Ruta 1', 'Ruta 2', 'Ruta 27', 'Ruta 32', 'Ruta 39'];
 const RADIO_ACCESO_M = 800; // se busca una calle pública a lo sumo a esta distancia del centro del lugar
 const RADIO_VUELTA_M = 3; // al probar una calle al revés: sobre su trazado exacto, nunca en la calzada vecina
 const MAX_RONDAS_GIROS = 30; // cada ronda revisa los giros que crean las copias de la anterior (vueltas en U)
@@ -78,21 +77,29 @@ async function descargarRutas(lugares, consultarRutas) {
 }
 
 /**
- * Acceso en carro de cada lugar (dónde empiezan y terminan sus rutas). El marcador sigue en el centro del lugar,
- * pero el carro entra por la calle pública más cercana según OpenStreetMap: así las rutas no usan calles internas
- * de un parque o de una cuadra. Se puede fijar a mano con «acceso» en lugares.json.
+ * Accesos en carro de cada lugar (dónde empiezan y terminan sus rutas). El marcador sigue en el centro del lugar,
+ * pero el carro llega por las calles públicas más cercanas según OpenStreetMap (nunca calles internas de un parque o
+ * de una cuadra): una por calle cercana, p. ej. una en cada calzada de una vía dividida, para que cada ruta use la
+ * que le queda de frente. El primero arma las rutas con OSRM; los demás se agregan a la red (`accesosExtra`).
+ * Se puede fijar a mano con «acceso» en lugares.json (entonces es el único).
  */
 async function conAccesos(lugares, consultarVias) {
   const resultado = [];
   for (const l of lugares) {
     if (l.acceso) {
-      resultado.push({ ...l, origenAcceso: 'manual' });
+      resultado.push({ ...l, accesosExtra: [], origenAcceso: 'manual' });
       continue;
     }
-    const segmentos = segmentosPublicos(await consultarVias([l.lng, l.lat], RADIO_ACCESO_M), { excluir: AUTOPISTAS });
-    const a = elegirAcceso([l.lng, l.lat], segmentos, { radioMaxM: RADIO_ACCESO_M });
-    if (!a) throw new Error(`${l.id}: no hay ninguna calle pública a menos de ${RADIO_ACCESO_M} m; fije «acceso» a mano en lugares.json.`);
-    resultado.push({ ...l, acceso: { lat: a.punto[1], lng: a.punto[0] }, origenAcceso: `${Math.round(a.distanciaM)} m, por ${a.corredor || 'calle sin nombre'}` });
+    const segmentos = segmentosPublicos(await consultarVias([l.lng, l.lat], RADIO_ACCESO_M));
+    const [principal, ...otros] = elegirAccesos([l.lng, l.lat], segmentos, { radioMaxM: RADIO_ACCESO_M });
+    if (!principal) throw new Error(`${l.id}: no hay ninguna calle pública a menos de ${RADIO_ACCESO_M} m; fije «acceso» a mano en lugares.json.`);
+    const describir = (a) => `${Math.round(a.distanciaM)} m, por ${a.corredor || 'calle sin nombre'}`;
+    resultado.push({
+      ...l,
+      acceso: { lat: principal.punto[1], lng: principal.punto[0] },
+      accesosExtra: otros.map((a) => a.punto),
+      origenAcceso: [principal, ...otros].map(describir).join(' · '),
+    });
   }
   return resultado;
 }
@@ -259,7 +266,10 @@ async function main() {
   console.log(`   red con lo recorrido: ${recorrida.vertices.length} vértices, ${recorrida.aristas.length} calles (${recorrida.aristas.filter((x) => x.unaVia).length} de una vía)`);
   console.log('   ¿Calles de una vía que en realidad son de doble sentido? (OSRM, al revés):');
   const dobleSentido = await callesReversibles(recorrida, verificarRecorrido);
-  const inicial = conTrazadoFinal(comoTerminales(construirRed(listas, enrutables, { radioM: RADIO_INTERCAMBIO_M, dobleSentido })));
+  const accesosExtra = new Map(lugares.map((l) => [l.id, l.accesosExtra]));
+  const inicial = conTrazadoFinal(comoTerminales(construirRed(listas, enrutables, { radioM: RADIO_INTERCAMBIO_M, dobleSentido }), { accesosExtra }));
+  const extra = inicial.vertices.filter((v) => /@[2-9]$/.test(v.id)).length;
+  console.log(`   accesos extra sobre la red: ${extra} de ${lugares.reduce((t, l) => t + l.accesosExtra.length, 0)}`);
   console.log(`   red vial: ${inicial.vertices.length} vértices, ${inicial.aristas.length} calles (${inicial.aristas.filter((x) => x.unaVia).length} de una vía)`);
   const sinGiros = await sinGirosProhibidos(inicial, verificarRecorrido);
   const ilegales = await sentidosIlegales(sinGiros, verificarRecorrido);

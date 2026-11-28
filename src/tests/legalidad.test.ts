@@ -20,12 +20,12 @@ const red = {
   ],
 };
 
-// La misma red con R como lugar terminal: R se une con un conector a su acceso R~1 (lib-giros: comoTerminales).
+// La misma red con R como lugar terminal: R se une con un conector a su acceso R@1 (lib-giros: comoTerminales).
 const conConector = {
-  lugares: [...red.lugares.map((v) => (v.id === 'R' ? { ...v, id: 'R~1', tipo: 'interseccion' } : v)), { ...red.lugares[3] }],
+  lugares: [...red.lugares.map((v) => (v.id === 'R' ? { ...v, id: 'R@1', tipo: 'interseccion' } : v)), { ...red.lugares[3] }],
   calles: [
-    ...red.calles.map((c) => (c.b === 'R' ? { ...c, b: 'R~1' } : c)),
-    { a: 'R', b: 'R~1', d: 0.001, t: 0.01, e: 1, conector: true, geometria: [en(1000, 800), en(1000, 800)] },
+    ...red.calles.map((c) => (c.b === 'R' ? { ...c, b: 'R@1' } : c)),
+    { a: 'R', b: 'R@1', d: 0.001, t: 0.01, e: 1, conector: true, geometria: [en(1000, 800), en(1000, 800)] },
   ],
 };
 
@@ -37,7 +37,7 @@ describe('giros: todas las formas de pasar por un vértice', () => {
 
   it('revisa también llegar a un lugar y salir de él por su conector, pero no pasar a través del lugar', () => {
     const lista = giros(conConector).map((g) => `${g.entrada.de}>${g.entrada.a}>${g.salida.a}`);
-    expect(lista.sort()).toEqual(['I>R~1>R', 'P>I>Q', 'P>I>R~1', 'Q>I>P', 'Q>I>R~1']);
+    expect(lista.sort()).toEqual(['I>R@1>R', 'P>I>Q', 'P>I>R@1', 'Q>I>P', 'Q>I>R@1']);
   });
 
   it('llegar a un lugar se revisa de 150 m antes hasta su acceso, sin rumbo en el acceso', () => {
