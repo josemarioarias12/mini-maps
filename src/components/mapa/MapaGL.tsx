@@ -259,7 +259,9 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
       const esO = id === props.origen;
       const esD = id === props.destino && props.vista !== 'alcance';
       const alc = props.vista === 'alcance' && props.alcanzables?.has(id);
-      el.className = `mk${esO ? ' origen' : ''}${esD ? ' destino' : ''}${alc && !esO ? ' alcanzable' : ''}`;
+      el.classList.toggle('origen', esO);
+      el.classList.toggle('destino', esD);
+      el.classList.toggle('alcanzable', !!alc && !esO);
       const etiqueta = el.querySelector('.mk-etiqueta');
       el.textContent = esO ? 'O' : esD ? 'D' : '';
       if (etiqueta) el.appendChild(etiqueta);

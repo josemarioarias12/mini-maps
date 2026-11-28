@@ -61,7 +61,7 @@ body { font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: rgb
 .mk { position: relative; width: 18px; height: 18px; border-radius: 9999px; border: 3px solid #fff; background: #475569;
   box-shadow: 0 2px 8px rgb(0 0 0 / .45); cursor: pointer; padding: 0; animation: aparecer-mk .35s ease-out both; color: #fff;
   font: 700 11px Inter, sans-serif; display: flex; align-items: center; justify-content: center; transition: scale .15s; }
-/* MapLibre posiciona el marcador con position:absolute + transform inline: ni la regla .mk ni la animación deben pisarlos */
+/* MapLibre posiciona el marcador con position:absolute + transform inline: ni .mk ni la animación deben pisarlos */
 .maplibregl-marker.mk { position: absolute; }
 .mk:hover, .mk:focus-visible { scale: 1.25; }
 .mk.origen { width: 28px; height: 28px; background: #16a34a; }
