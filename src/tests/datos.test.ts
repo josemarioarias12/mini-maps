@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import config from '../../scripts/lugares.json';
 import {
   calcularEsfuerzo,
+  congestionDeCalle,
   esConexoLista,
   haversineM,
   longitudM,
@@ -80,6 +81,52 @@ describe('lib-datos: validación', () => {
     expect(errores.some((e) => e.includes('menor que la línea recta'))).toBe(true);
     expect(errores.some((e) => e.includes('esfuerzo fuera de'))).toBe(true);
   });
+
+
+  it('acepta dos calles de una vía en sentidos opuestos (no son duplicadas)', () => {
+    const calles = [
+      { a: 'A', b: 'B', d: 6, t: 10, e: 3, unaVia: true },
+      { a: 'B', b: 'A', d: 6.5, t: 11, e: 3, unaVia: true },
+      { a: 'B', b: 'C', d: 6, t: 10, e: 3 },
+    ];
+    expect(validar({ lugares, calles })).toEqual([]);
+  });
+  it('detecta dos calles para el mismo sentido entre dos lugares', () => {
+    const calles = [
+      { a: 'A', b: 'B', d: 6, t: 10, e: 3 },
+      { a: 'B', b: 'A', d: 6.5, t: 11, e: 3, unaVia: true },
+      { a: 'B', b: 'C', d: 6, t: 10, e: 3 },
+    ];
+    expect(validar({ lugares, calles }).some((e) => e.includes('duplicada'))).toBe(true);
+  });
+  it('detecta un lugar al que se llega pero del que no se puede volver (calles de una vía)', () => {
+    const calles = [{ a: 'A', b: 'B', d: 6, t: 10, e: 3, unaVia: true }, { a: 'B', b: 'C', d: 6, t: 10, e: 3 }];
+    expect(validar({ lugares, calles }).some((e) => e.includes('no es conexo'))).toBe(true);
+  });
+  it('en una calle de pocos metros, el redondeo de las coordenadas (~1 m) no cuenta como «más corta que la línea recta»', () => {
+    const cerca = [
+      { id: 'A', lat: 9.9, lng: -84.1 },
+      { id: 'B', lat: 9.9, lng: -84.09956 }, // a 48 m
+    ];
+    expect(validar({ lugares: cerca, calles: [{ a: 'A', b: 'B', d: 0.047, t: 0.1, e: 1 }] })).toEqual([]);
+    expect(validar({ lugares, calles: [{ a: 'A', b: 'B', d: 5, t: 10, e: 3 }, { a: 'B', b: 'C', d: 6, t: 10, e: 3 }] }).some((e) => e.includes('menor que la línea recta'))).toBe(true);
+  });
+  it('el conector de un lugar con un acceso extra no se mide como una calle (no se maneja: es la llegada al lugar)', () => {
+    const conAcceso = [{ ...lugares[0], acceso: [-84.1, 9.9] as [number, number] }, lugares[1], lugares[2], { id: 'A@2', lat: 9.905, lng: -84.1 }];
+    const calles = [
+      { a: 'A', b: 'B', d: 6, t: 10, e: 3 },
+      { a: 'B', b: 'C', d: 6, t: 10, e: 3 },
+      { a: 'A', b: 'A@2', d: 0.001, t: 0.02, e: 1, conector: true },
+      { a: 'A@2', b: 'B', d: 5, t: 9, e: 3 },
+    ];
+    expect(validar({ lugares: conAcceso, calles })).toEqual([]);
+  });
+  it('las calles de un lugar empiezan en su acceso (no en el centro del lugar, donde va el marcador)', () => {
+    const conAcceso = [{ ...lugares[0], acceso: [-84.1, 9.94] as [number, number] }, lugares[1], lugares[2]];
+    const calles = [{ a: 'A', b: 'B', d: 1.2, t: 3, e: 3 }, { a: 'B', b: 'C', d: 6, t: 10, e: 3 }]; // A está a 1.1 km de B por su acceso
+    expect(validar({ lugares: conAcceso, calles })).toEqual([]);
+  });
+
 });
 
 describe('scripts/lugares.json (configuración de entrada)', () => {
@@ -95,33 +142,34 @@ describe('scripts/lugares.json (configuración de entrada)', () => {
     }
   });
 
-  it('las calles referencian lugares existentes, sin duplicados y con congestión en [1, 1.6]', () => {
-    const vistas = new Set<string>();
-    for (const c of config.calles) {
-      expect(ids).toContain(c.a);
-      expect(ids).toContain(c.b);
-      expect(c.a).not.toBe(c.b);
-      const k = [c.a, c.b].sort().join('|');
-      expect(vistas.has(k)).toBe(false);
-      vistas.add(k);
-      expect(c.congestion).toBeGreaterThanOrEqual(1);
-      expect(c.congestion).toBeLessThanOrEqual(1.6);
+  it('la congestión estimada por corredor está en [1, 1.6] y el centro de referencia existe', () => {
+    const { corredores, porDefecto, centro } = config.congestion;
+    for (const valor of [...Object.values(corredores), porDefecto, centro.valor]) {
+      expect(valor).toBeGreaterThanOrEqual(1);
+      expect(valor).toBeLessThanOrEqual(1.6);
     }
-  });
-
-  it('el grafo es conexo, disperso y las calles unen lugares cercanos (≤ 30 km en línea recta)', () => {
-    expect(esConexoLista(ids, config.calles)).toBe(true);
-    expect(config.calles.length).toBeLessThan((ids.length * (ids.length - 1)) / 4);
-    const por = new Map(config.lugares.map((l) => [l.id, l]));
-    for (const c of config.calles) {
-      const A = por.get(c.a)!;
-      const B = por.get(c.b)!;
-      expect(haversineM([A.lng, A.lat], [B.lng, B.lat]) / 1000).toBeLessThanOrEqual(30);
-    }
+    expect(ids).toContain(centro.lugar);
   });
 
   it('incluye CENFOTEC y los lugares usados por defecto en la app', () => {
     expect(ids).toEqual(expect.arrayContaining(['CEN', 'SAN', 'CAR']));
+  });
+});
+
+describe('lib-datos: congestión de cada calle (estimación manual por corredor)', () => {
+  const tabla = { corredores: { 'Ruta 27': 1.3, 'Ruta 39': 1.5 }, porDefecto: 1.3, centro: { lugar: 'SJC', radioKm: 3, valor: 1.5 } };
+  const centro: [number, number] = [-84.0833, 9.9333];
+
+  it('usa el valor del corredor si está en la tabla', () => {
+    expect(congestionDeCalle({ corredor: 'Ruta 39', puntoMedio: [-84.3, 10.1] }, tabla, centro)).toBe(1.5);
+  });
+
+  it('una calle sin corredor conocido en el centro de San José usa el valor del centro', () => {
+    expect(congestionDeCalle({ corredor: 'Avenida 2', puntoMedio: [-84.08, 9.935] }, tabla, centro)).toBe(1.5);
+  });
+
+  it('fuera del centro usa el valor por defecto', () => {
+    expect(congestionDeCalle({ corredor: '', puntoMedio: [-83.92, 9.86] }, tabla, centro)).toBe(1.3);
   });
 });
 
@@ -169,9 +217,17 @@ describe('src/data/real.json (si ya se generó con npm run datos)', () => {
     expect(validar(real)).toEqual([]);
   });
 
-  it.skipIf(!real)('es simétrico y conexo con la matriz de adyacencia del proyecto', () => {
-    const M = matrizAdyacencia(grafoDesdeReal(real));
-    expect(esSimetrica(M)).toBe(true);
+  it.skipIf(!real)('desde cada vértice se llega a todos los demás (R > 0) y M solo es asimétrica en las calles de una vía', () => {
+    const g = grafoDesdeReal(real);
+    const M = matrizAdyacencia(g);
     expect(esConexo(accesibilidad(M))).toBe(true);
+    const unaVia = new Set(g.calles.filter((c) => c.unaVia).map((c) => `${c.a}|${c.b}`));
+    M.forEach((fila, i) =>
+      fila.forEach((v, j) => {
+        if (v !== M[j][i] && v === 1) expect(unaVia.has(`${g.lugares[i].id}|${g.lugares[j].id}`)).toBe(true);
+      }),
+    );
   });
+
+
 });

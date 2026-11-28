@@ -13,8 +13,14 @@ export function calcularEsfuerzo(p: {
   lineaRectaM: number;
   congestion: number;
 }): { valor: number; g: number; sinuosidad: number; ep: number; es: number; ec: number };
-export function esConexoLista(ids: string[], calles: { a: string; b: string }[]): boolean;
+export interface TablaCongestion {
+  corredores: Record<string, number>;
+  porDefecto: number;
+  centro: { lugar: string; radioKm: number; valor: number };
+}
+export function congestionDeCalle(calle: { corredor: string; puntoMedio: Punto }, tabla: TablaCongestion, posicionCentro: Punto): number;
+export function esConexoLista(ids: string[], calles: { a: string; b: string; unaVia?: boolean }[]): boolean;
 export function validar(datos: {
-  lugares: { id: string; lat: number; lng: number }[];
-  calles: { a: string; b: string; d: number; t: number; e: number }[];
+  lugares: { id: string; lat: number; lng: number; acceso?: Punto }[];
+  calles: { a: string; b: string; d: number; t: number; e: number; unaVia?: boolean; conector?: boolean }[];
 }): string[];

@@ -1,3 +1,7 @@
+// El build ESM solo exporta `default` (sus tipos declaran exportaciones con nombre, que no existen en ESM).
+import polygonClipping from 'polygon-clipping';
+import { calleEntre } from './calles';
+import { esLugar } from './lugares';
 import type { Calle, Grafo } from './tipos';
 import type { Alcanzable } from './isocronas';
 
@@ -21,10 +25,15 @@ export function posicion(g: Grafo, id: string): LngLat | null {
   return l && l.lat !== undefined && l.lng !== undefined ? [l.lng, l.lat] : null;
 }
 
+/** Donde empiezan y terminan las calles de un vértice: el acceso del lugar si lo tiene; si no, su posición. */
+export function puntoDeRuta(g: Grafo, id: string): LngLat | null {
+  return g.lugares.find((x) => x.id === id)?.acceso ?? posicion(g, id);
+}
+
 /** Trazado de una calle orientado para que empiece en `desde` (el real si existe; si no, una recta). */
 export function geometriaOrientada(g: Grafo, c: Calle, desde: string): LngLat[] {
-  const A = posicion(g, desde);
-  const B = posicion(g, desde === c.a ? c.b : c.a);
+  const A = puntoDeRuta(g, desde);
+  const B = puntoDeRuta(g, desde === c.a ? c.b : c.a);
   if (!A || !B) return [];
   const geo = c.geometria;
   if (!geo || geo.length < 2) return [A, B];
@@ -32,18 +41,38 @@ export function geometriaOrientada(g: Grafo, c: Calle, desde: string): LngLat[] 
   return (orientada ? geo : [...geo].reverse()).map((p) => [p[0], p[1]] as LngLat);
 }
 
+const MISMO_PUNTO_KM = 0.003; // dos puntos del trazo a menos de 3 m son el mismo punto de la calle
+const RADIO_CRUCE_KM = 0.04; // radio de un cruce fusionado (RADIO_INTERCAMBIO_M en scripts/generar-datos.mjs)
+
+/**
+ * Une el tramo de la calle siguiente al trazo. Si el trazo llega al centro de un cruce fusionado (fuera de la
+ * calzada) y la calle siguiente sale de ahí regresando por donde entró, esa ida y vuelta no se dibuja: el carro sigue
+ * de largo. Solo se busca en la unión de las dos calles y a lo sumo a 40 m del cruce a cada lado; una vuelta en U de
+ * verdad no pasa así por un cruce (no es un giro legal: scripts/lib-legalidad.mjs).
+ */
+function unirSinGancho(trazo: LngLat[], tramo: LngLat[]): LngLat[] {
+  if (!trazo.length) return tramo;
+  let atras = 0;
+  for (let i = trazo.length - 2; i >= 0; i--) {
+    atras += distanciaKm(trazo[i], trazo[i + 1]);
+    if (atras > RADIO_CRUCE_KM) break;
+    let adelante = 0;
+    for (let j = 1; j < tramo.length; j++) {
+      adelante += distanciaKm(tramo[j - 1], tramo[j]);
+      if (adelante > RADIO_CRUCE_KM) break;
+      if (distanciaKm(trazo[i], tramo[j]) < MISMO_PUNTO_KM) return [...trazo.slice(0, i + 1), ...tramo.slice(j + 1)];
+    }
+  }
+  return [...trazo, ...tramo.slice(1)];
+}
+
 /** Trazado completo de una ruta (índices de lugares) uniendo el trazado real de cada calle. */
 export function trazarRuta(g: Grafo, ruta: number[]): LngLat[] {
-  const salida: LngLat[] = [];
-  for (let i = 0; i < ruta.length - 1; i++) {
-    const de = g.lugares[ruta[i]].id;
-    const a = g.lugares[ruta[i + 1]].id;
-    const c = g.calles.find((x) => (x.a === de && x.b === a) || (x.a === a && x.b === de));
-    if (!c) continue;
-    const tramo = geometriaOrientada(g, c, de);
-    salida.push(...(salida.length ? tramo.slice(1) : tramo));
-  }
-  return salida;
+  return ruta.slice(0, -1).reduce<LngLat[]>((trazo, v, i) => {
+    const de = g.lugares[v].id;
+    const c = calleEntre(g, de, g.lugares[ruta[i + 1]].id);
+    return c ? unirSinGancho(trazo, geometriaOrientada(g, c, de)) : trazo;
+  }, []);
 }
 
 export function longitudKm(coords: LngLat[]): number {
@@ -120,32 +149,75 @@ export function cascoConvexo(puntos: LngLat[]): LngLat[] {
   return [...construir(p), ...construir([...p].reverse())];
 }
 
+/** Zona sombreada: lista de polígonos; cada polígono = [borde exterior, ...huecos] (MultiPolygon de GeoJSON). */
+export type Zona = LngLat[][][];
+
+const RADIO_LUGAR_KM = 0.8; // margen alrededor de cada lugar alcanzable
+const RADIO_CALLE_KM = 0.45; // ancho (a cada lado) del tramo de calle recorrido
+const PASO_CALLE_KM = 0.6; // < 2·RADIO_CALLE_KM para que los círculos se solapen y el tramo quede continuo
+const RADIO_FUERA_KM = 0.2; // hueco alrededor de un lugar al que no se llega a tiempo (aunque pase cerca una calle alcanzable)
+
+/** Puntos cada `pasoKm` a lo largo del trazado (incluye los dos extremos). */
+export function muestrear(coords: LngLat[], pasoKm: number): LngLat[] {
+  if (coords.length < 2) return coords;
+  const total = longitudKm(coords);
+  const n = Math.max(1, Math.ceil(total / pasoKm));
+  return Array.from({ length: n + 1 }, (_, k) => interpolar(coords, k / n));
+}
+
+/** Tramos de calle que se alcanzan a recorrer desde los lugares alcanzables con el tiempo que sobra. */
+function tramosRecorridos(g: Grafo, tiempos: Map<string, number>, tMax: number): LngLat[][] {
+  const fraccion = (desde: string, c: Calle): number => {
+    const t = tiempos.get(desde);
+    return t === undefined || c.t <= 0 ? 0 : Math.min(1, Math.max(0, (tMax - t) / c.t));
+  };
+  return g.calles.flatMap((c) => {
+    const [fa, fb] = [fraccion(c.a, c), c.unaVia ? 0 : fraccion(c.b, c)]; // una calle de una vía solo se recorre desde A
+    if (fa + fb >= 1) return [geometriaOrientada(g, c, c.a)]; // la calle completa queda cubierta
+    return [
+      ...(fa > 0 ? [trozoHasta(geometriaOrientada(g, c, c.a), fa)] : []),
+      ...(fb > 0 ? [trozoHasta(geometriaOrientada(g, c, c.b), fb)] : []),
+    ];
+  });
+}
+
+const anilloCerrado = (anillo: LngLat[]): LngLat[] => [...anillo, anillo[0]];
+
 /**
- * Polígono de la isócrona calculada con NUESTRO Dijkstra sobre T:
- * casco alrededor de los lugares alcanzables (con un margen que depende del tiempo que les sobra)
- * y del punto hasta donde se llega por cada calle con el tiempo restante.
+ * Zona de la isócrona calculada con NUESTRO Dijkstra sobre T: unión de un círculo alrededor
+ * de cada lugar alcanzable y de una franja a lo largo de lo que se alcanza a recorrer de cada calle.
+ * A diferencia de un casco convexo, no cubre lugares a los que no se llega: alrededor de cada uno queda un hueco,
+ * porque estar cerca de una calle alcanzable no basta (con calles de una vía, entrar puede exigir dar la vuelta).
  */
-export function poligonoIsocrona(g: Grafo, alcanzables: Alcanzable[], tMax: number): LngLat[] | null {
-  const puntos: LngLat[] = [];
+export function poligonoIsocrona(g: Grafo, alcanzables: Alcanzable[], tMax: number): Zona | null {
   const tiempos = new Map<string, number>();
+  const piezas: LngLat[][][] = [];
   for (const a of alcanzables) {
     const l = g.lugares[a.indice];
     const p = posicion(g, l.id);
     if (!p) continue;
     tiempos.set(l.id, a.tiempo);
-    const restante = Math.max(0, tMax - a.tiempo);
-    puntos.push(...circulo(p, 0.7 + 2.0 * (restante / Math.max(tMax, 1))));
+    // Un lugar alcanzable es «su pueblo» (radio mayor); una intersección es solo un punto de la calle.
+    piezas.push([anilloCerrado(esLugar(l) ? circulo(p, RADIO_LUGAR_KM) : circulo(p, RADIO_CALLE_KM, 12))]);
   }
-  for (const c of g.calles) {
-    for (const desde of [c.a, c.b]) {
-      const t = tiempos.get(desde);
-      if (t === undefined || c.t <= 0) continue;
-      const frac = Math.min(1, (tMax - t) / c.t);
-      if (frac <= 0) continue;
-      const tramo = geometriaOrientada(g, c, desde);
-      if (tramo.length >= 2) puntos.push(...circulo(interpolar(tramo, frac), 0.5, 12));
-    }
+  for (const tramo of tramosRecorridos(g, tiempos, tMax)) {
+    for (const punto of muestrear(tramo, PASO_CALLE_KM)) piezas.push([anilloCerrado(circulo(punto, RADIO_CALLE_KM, 12))]);
   }
-  const casco = cascoConvexo(puntos);
-  return casco.length >= 3 ? [...casco, casco[0]] : null;
+  if (piezas.length === 0) return null;
+  const [primera, ...resto] = piezas;
+  const fuera = g.lugares
+    .filter((l) => esLugar(l) && !tiempos.has(l.id))
+    .flatMap((l) => {
+      const p = posicion(g, l.id);
+      return p ? [[anilloCerrado(circulo(p, RADIO_FUERA_KM, 16))]] : [];
+    });
+  try {
+    const union = polygonClipping.union(primera, ...resto);
+    return fuera.length ? polygonClipping.difference(union, ...fuera) : union;
+  } catch (error: unknown) {
+    // La unión puede fallar con geometrías casi coincidentes («Unable to complete output ring»).
+    // Sin unir, los solapes se ven un poco más oscuros, pero el mapa sigue funcionando.
+    console.warn('No se pudo unir la zona de la isócrona; se muestran los círculos sin unir.', error);
+    return piezas;
+  }
 }

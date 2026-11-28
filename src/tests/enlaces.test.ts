@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crearEnlace, leerEnlace } from '../lib/enlaces';
+import { T_MAX_ISOCRONA, crearEnlace, leerEnlace } from '../lib/enlaces';
 import { CONTROLES_EQUILIBRADOS, controlesAPesos, controlesAPesosCrudos, pesosAControles } from '../lib/controles';
 
 const IDS = ['CEN', 'CAR', 'SAN'];
@@ -26,6 +26,11 @@ describe('Enlaces profundos (/mapa?o=…&d=…&a=…&b=…&g=…)', () => {
   it('crearEnlace y leerEnlace son inversos', () => {
     const e = { origen: 'SAN', destino: 'CAR', controles: { corta: 70, rapido: 20, tranquilo: 10 }, vista: 'caminos' as const, tMax: 30 };
     expect(leerEnlace(crearEnlace(e).split('?')[1], IDS)).toEqual(e);
+  });
+
+  it('acota el tiempo máximo al mismo tope que el control deslizante', () => {
+    expect(T_MAX_ISOCRONA).toBe(90);
+    expect(leerEnlace('t=150', IDS).tMax).toBe(T_MAX_ISOCRONA);
   });
 
   it('sin parámetros el enlace es /mapa', () => {

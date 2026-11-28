@@ -7,13 +7,16 @@ import { VistaRuta } from '../components/mapa/VistaRuta';
 import { BotonVolver } from '../components/ui/BotonVolver';
 import { useCalculos } from '../hooks/useCalculos';
 import { useApp } from '../store/useApp';
+import { lugaresVisibles } from '../lib/lugares';
 import { CONTROLES_EQUILIBRADOS } from '../lib/controles';
 
 /** Panel de ruta conectado al estado, como en la página del mapa. */
 function PanelDePrueba() {
   const calc = useCalculos();
-  return <VistaRuta calc={calc} reproduciendo={false} terminada={false} onReproducir={() => undefined} />;
+  return <VistaRuta calc={calc} reproduciendo={false} terminada={false} onReproducir={() => undefined} conAnimacion />;
 }
+
+const BOTON_ANIMACION = /^(Pausar|Reproducir|Repetir) recorrido$/;
 
 function elegir(etiqueta: RegExp, texto: string, nombreOpcion: RegExp) {
   const campo = screen.getByLabelText(etiqueta);
@@ -56,8 +59,28 @@ describe('Flujo origen → destino', () => {
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 
+  it('con animación disponible ofrece reproducir el recorrido', () => {
+    useApp.setState({ origen: 'SAN', destino: 'CAR' });
+    render(<MemoryRouter><PanelDePrueba /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: BOTON_ANIMACION })).toBeTruthy();
+  });
+
+  it('mover los controles muestra la ruta que ellos definen (Personalizada), aunque antes se eligiera otra tarjeta', () => {
+    useApp.setState({ origen: 'SAN', destino: 'PAV' });
+    render(<MemoryRouter><PanelDePrueba /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: /Más corta/ }));
+    expect(useApp.getState().alternativa).toBe('distancia');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lo más rápido' }));
+    expect(useApp.getState().alternativa).toBe('personalizada');
+
+    fireEvent.click(screen.getByRole('button', { name: /Más corta/ }));
+    fireEvent.change(screen.getAllByRole('slider')[0], { target: { value: '80' } });
+    expect(useApp.getState().alternativa).toBe('personalizada');
+  });
+
   it('el buscador filtra sin importar tildes ni mayúsculas', () => {
-    const lugares = useApp.getState().grafo.lugares;
+    const lugares = lugaresVisibles(useApp.getState().grafo); // como en la app: sin cruces (p. ej. «Acceso a Belén»)
     let elegido: string | null = null;
     render(<BuscadorLugar etiqueta="Origen" valor={null} lugares={lugares} onChange={(id) => (elegido = id)} />);
     const campo = screen.getByLabelText(/Origen/i);
@@ -96,6 +119,26 @@ describe('Estado: deshacer y restablecer', () => {
     expect(useApp.getState().grafo.calles).toHaveLength(antes.calles.length - 1);
     useApp.getState().deshacer();
     expect(useApp.getState().grafo.calles).toHaveLength(antes.calles.length);
+  });
+
+  it('deshacer la eliminación del lugar elegido repone el origen', () => {
+    useApp.getState().restablecer();
+    const g = useApp.getState().grafo;
+    useApp.setState({ origen: 'SAN', destino: 'CAR' });
+    useApp.getState().editarGrafo({ lugares: g.lugares.filter((l) => l.id !== 'SAN'), calles: g.calles.filter((c) => c.a !== 'SAN' && c.b !== 'SAN') });
+    useApp.getState().deshacer();
+    expect(useApp.getState().origen).toBe('SAN');
+    expect(useApp.getState().destino).toBe('CAR');
+  });
+
+  it('deshacer el alta de un lugar elegido como origen limpia el origen', () => {
+    useApp.getState().restablecer();
+    useApp.setState({ origen: null });
+    const g = useApp.getState().grafo;
+    useApp.getState().editarGrafo({ ...g, lugares: [...g.lugares, { id: 'MUS', nombre: 'Museo', x: 0, y: 0, lat: 9.93, lng: -84.07 }] });
+    useApp.setState({ origen: 'MUS' });
+    useApp.getState().deshacer();
+    expect(useApp.getState().origen).toBeNull();
   });
 
   it('eliminar el lugar elegido limpia origen/destino y restablecer los repone', () => {

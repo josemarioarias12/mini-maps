@@ -9,6 +9,13 @@ import type { Grafo } from '../lib/tipos';
 export type Tema = 'claro' | 'oscuro';
 export type Alternativa = 'personalizada' | 'tiempo' | 'distancia' | 'esfuerzo';
 
+/** Estado guardado antes de cada edición del grafo (para deshacer). */
+export interface Instantanea {
+  grafo: Grafo;
+  origen: string | null;
+  destino: string | null;
+}
+
 export interface Toast {
   id: number;
   mensaje: string;
@@ -17,7 +24,7 @@ export interface Toast {
 
 interface Estado {
   grafo: Grafo;
-  historial: Grafo[]; // para deshacer ediciones
+  historial: Instantanea[]; // para deshacer ediciones
   origen: string | null;
   destino: string | null;
   controles: Controles;
@@ -77,6 +84,7 @@ function temaInicial(): Tema {
 }
 
 let contadorToast = 0;
+const MAX_HISTORIAL = 20;
 
 export const useApp = create<Estado>()((set, get) => ({
   grafo: copiarGrafo(DATASET),
@@ -99,7 +107,8 @@ export const useApp = create<Estado>()((set, get) => ({
   setOrigen: (origen) => set({ origen }),
   setDestino: (destino) => set({ destino }),
   intercambiar: () => set((s) => ({ origen: s.destino, destino: s.origen })),
-  setControles: (controles) => set({ controles }),
+  // Los controles definen la ruta «Personalizada»: al moverlos se muestra esa (si no, el mapa seguía en otra tarjeta).
+  setControles: (controles) => set({ controles, alternativa: 'personalizada' }),
   setAlternativa: (alternativa) => set({ alternativa }),
   setVista: (vista) => set({ vista }),
   setTMax: (tMax) => set({ tMax }),
@@ -112,15 +121,19 @@ export const useApp = create<Estado>()((set, get) => ({
   editarGrafo: (g) =>
     set((s) => ({
       grafo: g,
-      historial: [...s.historial.slice(-19), s.grafo],
+      historial: [...s.historial.slice(-(MAX_HISTORIAL - 1)), { grafo: s.grafo, origen: s.origen, destino: s.destino }],
       origen: s.origen && g.lugares.some((l) => l.id === s.origen) ? s.origen : null,
       destino: s.destino && g.lugares.some((l) => l.id === s.destino) ? s.destino : null,
     })),
-  deshacer: () => {
-    const { historial } = get();
-    if (historial.length === 0) return;
-    set({ grafo: historial[historial.length - 1], historial: historial.slice(0, -1) });
-  },
+  deshacer: () =>
+    set((s) => {
+      const previo = s.historial[s.historial.length - 1];
+      if (!previo) return {};
+      // Se conserva la selección actual si sigue existiendo; si no, la de antes de la edición.
+      const existe = (id: string | null): boolean => id !== null && previo.grafo.lugares.some((l) => l.id === id);
+      const elegir = (actual: string | null, antes: string | null): string | null => (existe(actual) ? actual : existe(antes) ? antes : null);
+      return { grafo: previo.grafo, historial: s.historial.slice(0, -1), origen: elegir(s.origen, previo.origen), destino: elegir(s.destino, previo.destino) };
+    }),
   restablecer: () =>
     set({
       grafo: copiarGrafo(DATASET),

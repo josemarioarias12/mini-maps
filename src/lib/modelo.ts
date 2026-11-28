@@ -1,6 +1,7 @@
 import type { Grafo, Matriz, Pesos } from './tipos';
 import { combinacionLineal, matrizAdyacencia, matrizPonderada, normalizar } from './matrices';
 import { rutaMinima, totalesRuta } from './dijkstra';
+import { terminales } from './lugares';
 import type { PasoDijkstra } from './dijkstra';
 
 /** Todas las matrices del modelo para un grafo y unos pesos dados. */
@@ -40,7 +41,7 @@ export interface Rutas {
 }
 
 function calcular(g: Grafo, W: Matriz, o: number, d: number): RutaCalculada {
-  const r = rutaMinima(W, o, d);
+  const r = rutaMinima(W, o, d, terminales(g));
   return { ...r, totales: r.ruta ? totalesRuta(g, r.ruta) : null };
 }
 
@@ -52,4 +53,13 @@ export function calcularRutas(g: Grafo, m: Modelo, o: number, d: number): Rutas 
     tiempo: calcular(g, m.T, o, d),
     esfuerzo: calcular(g, m.E, o, d),
   };
+}
+
+const ALTERNATIVAS_RUTA: (keyof Rutas)[] = ['personalizada', 'tiempo', 'distancia', 'esfuerzo'];
+
+/** Otras alternativas que hacen exactamente el mismo recorrido que `id` (en el orden de la lista). */
+export function rutasIguales(rutas: Rutas, id: keyof Rutas): (keyof Rutas)[] {
+  const recorrido = rutas[id].ruta?.join('-');
+  if (!recorrido) return [];
+  return ALTERNATIVAS_RUTA.filter((otra) => otra !== id && rutas[otra].ruta?.join('-') === recorrido);
 }

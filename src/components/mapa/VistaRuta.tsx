@@ -5,7 +5,10 @@ import { CONTROLES_EQUILIBRADOS } from '../../lib/controles';
 import type { Controles } from '../../lib/controles';
 import { crearEnlace } from '../../lib/enlaces';
 import { indicaciones } from '../../lib/indicaciones';
+import { lugaresVisibles } from '../../lib/lugares';
+import { rutasIguales } from '../../lib/modelo';
 import type { RutaCalculada } from '../../lib/modelo';
+import { listaNatural } from '../../lib/texto';
 import { useApp } from '../../store/useApp';
 import type { Alternativa } from '../../store/useApp';
 import { Aviso } from '../ui/basicos';
@@ -17,6 +20,7 @@ interface Props {
   reproduciendo: boolean;
   terminada: boolean;
   onReproducir: () => void;
+  conAnimacion: boolean; // false en el mapa esquemático (SVG), que no tiene vehículo animado
 }
 
 const ALTERNATIVAS: { id: Alternativa; titulo: string; icono: typeof Clock }[] = [
@@ -53,23 +57,22 @@ function TarjetaRuta({ r, titulo, Icono, activa, onClick, igualA }: { r: RutaCal
         </span>
         <span className="text-lg font-bold">{r.totales ? `${Math.round(r.totales.t)} min` : '—'}</span>
       </div>
-      <div className="mt-1 flex gap-3 text-xs text-slate-600 dark:text-slate-300">
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-600 dark:text-slate-300">
         <span>{r.totales ? `${r.totales.d.toFixed(1)} km` : ''}</span>
         <span>{r.totales ? `Esfuerzo ${r.totales.e}` : ''}</span>
-        {igualA && <span className="text-blue-700 dark:text-sky-300">igual a «{igualA}»</span>}
+        {igualA && <span className="text-blue-700 dark:text-sky-300">igual a {igualA}</span>}
       </div>
     </button>
   );
 }
 
 /** Vista principal del panel: origen/destino, preferencias en lenguaje simple y resultados. */
-export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Props) {
+export function VistaRuta({ calc, reproduciendo, terminada, onReproducir, conAnimacion }: Props) {
   const s = useApp();
   const [verPasos, setVerPasos] = useState(true);
-  const lugares = s.grafo.lugares;
+  const lugares = lugaresVisibles(s.grafo); // las intersecciones no se eligen como origen ni destino
   const mensaje = calc.estado !== 'ok' ? MENSAJES[calc.estado] : null;
   const ruta = calc.rutas?.[s.alternativa];
-  const clave = (r: RutaCalculada) => r.ruta?.join('-') ?? '';
   const nombreAlt = (a: Alternativa) => ALTERNATIVAS.find((x) => x.id === a)?.titulo ?? '';
   const pasos = ruta?.ruta ? indicaciones(s.grafo, ruta.ruta) : [];
 
@@ -91,7 +94,7 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
 
   return (
     <div>
-      <div data-tour="buscador" className="space-y-2">
+      <div data-tour="buscador" className="space-y-3">
         <BuscadorLugar etiqueta="Origen" valor={s.origen} lugares={lugares} onChange={s.setOrigen} color="verde" placeholder="¿Desde dónde sale?" />
         <div className="flex justify-center">
           <Boton variante="fantasma" tamano="sm" onClick={s.intercambiar} aria-label="Intercambiar origen y destino">
@@ -101,15 +104,9 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
         <BuscadorLugar etiqueta="Destino" valor={s.destino} lugares={lugares} onChange={s.setDestino} color="rojo" placeholder="¿A dónde va?" />
       </div>
 
-      <section data-tour="controles" className="mt-5" aria-label="Preferencias de ruta">
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-bold">¿Qué es más importante para usted?</h3>
-          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-            <input type="checkbox" checked={s.avanzado} onChange={(e) => s.setAvanzado(e.target.checked)} className="accent-blue-600" />
-            Modo avanzado (álgebra)
-          </label>
-        </div>
-        <div className="mb-3 flex flex-wrap gap-1.5">
+      <section data-tour="controles" className="mt-7" aria-label="Preferencias de ruta">
+        <h3 className="mb-3 text-sm font-bold">¿Qué es más importante para usted?</h3>
+        <div className="mb-5 flex flex-wrap gap-2">
           {PREAJUSTES.map((p) => (
             <Boton key={p.nombre} tamano="sm" variante="secundario" onClick={() => s.setControles(p.c)} className="!px-2.5 !py-1 text-xs">
               {p.nombre}
@@ -117,7 +114,7 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
           ))}
         </div>
         {deslizadores.map(({ clave: k, titulo, ayuda, Icono, letra }) => (
-          <label key={k} className="mb-2.5 block">
+          <label key={k} className="mb-4 block">
             <span className="flex items-center justify-between text-sm">
               <span className="flex items-center gap-2 font-medium">
                 <Icono size={15} aria-hidden /> {titulo}
@@ -131,8 +128,12 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
             <span id={`ayuda-${k}`} className="text-xs text-slate-500">{ayuda}</span>
           </label>
         ))}
+        <label className="mt-1 flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800/60">
+          <input type="checkbox" checked={s.avanzado} onChange={(e) => s.setAvanzado(e.target.checked)} className="h-4 w-4 accent-blue-600" />
+          Modo avanzado (álgebra)
+        </label>
         {s.avanzado && (
-          <div className="mt-2 rounded-xl bg-slate-100 p-3 font-mono text-xs dark:bg-slate-800">
+          <div className="mt-3 rounded-xl bg-slate-100 p-3 font-mono text-xs dark:bg-slate-800">
             C = α·D′ + β·T′ + γ·E′
             {calc.pesos && (
               <div className="mt-1 text-slate-600 dark:text-slate-300">
@@ -146,24 +147,26 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
         )}
       </section>
 
-      <section data-tour="resultados" className="mt-5" aria-label="Resultados">
+      <section data-tour="resultados" className="mt-7" aria-label="Resultados">
         {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
         {calc.rutas && calc.estado === 'ok' && (
           <>
-            <h3 className="mb-2 text-sm font-bold">Rutas disponibles</h3>
-            <div className="space-y-2">
+            <h3 className="mb-3 text-sm font-bold">Rutas disponibles</h3>
+            <div className="space-y-3">
               {ALTERNATIVAS.map(({ id, titulo, icono }) => {
                 const r = calc.rutas![id];
-                const igual = id === 'personalizada' ? ALTERNATIVAS.find((a) => a.id !== 'personalizada' && clave(calc.rutas![a.id]) === clave(r))?.id : null;
-                return <TarjetaRuta key={id} r={r} titulo={titulo} Icono={icono} activa={s.alternativa === id} onClick={() => s.setAlternativa(id)} igualA={igual ? nombreAlt(igual) : null} />;
+                const iguales = id === 'personalizada' ? rutasIguales(calc.rutas!, id).map((a) => `«${nombreAlt(a)}»`) : [];
+                return <TarjetaRuta key={id} r={r} titulo={titulo} Icono={icono} activa={s.alternativa === id} onClick={() => s.setAlternativa(id)} igualA={iguales.length > 0 ? listaNatural(iguales) : null} />;
               })}
             </div>
-            <div className="mt-3 flex items-center gap-2">
-              <Boton variante="primario" tamano="sm" onClick={onReproducir}>
-                {reproduciendo ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
-                {reproduciendo ? 'Pausar recorrido' : terminada ? 'Repetir recorrido' : 'Reproducir recorrido'}
-              </Boton>
-            </div>
+            {conAnimacion && (
+              <div className="mt-3 flex items-center gap-2">
+                <Boton variante="primario" tamano="sm" onClick={onReproducir} title="Anima un vehículo que recorre la ruta elegida sobre el mapa">
+                  {reproduciendo ? <Pause size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+                  {reproduciendo ? 'Pausar recorrido' : terminada ? 'Repetir recorrido' : 'Reproducir recorrido'}
+                </Boton>
+              </div>
+            )}
             <div className="mt-4">
               <button className="mb-2 text-sm font-bold underline-offset-2 hover:underline" onClick={() => setVerPasos(!verPasos)} aria-expanded={verPasos}>
                 Indicaciones paso a paso {verPasos ? '▾' : '▸'}
@@ -185,7 +188,7 @@ export function VistaRuta({ calc, reproduciendo, terminada, onReproducir }: Prop
         )}
       </section>
 
-      <section data-tour="acciones" className="mt-5 grid grid-cols-2 gap-2" aria-label="Más herramientas">
+      <section data-tour="acciones" className="mt-7 grid grid-cols-2 gap-2.5" aria-label="Más herramientas">
         <Boton tamano="sm" onClick={() => s.setVista('alcance')}><Compass size={15} aria-hidden /> ¿Hasta dónde llego?</Boton>
         <Boton tamano="sm" onClick={() => s.setVista('caminos')}><Route size={15} aria-hidden /> ¿De cuántas formas?</Boton>
         <Boton tamano="sm" onClick={() => s.setVista('editor')}><Pencil size={15} aria-hidden /> Editar el mapa</Boton>

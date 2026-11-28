@@ -1,5 +1,5 @@
 import { ArrowLeft, HelpCircle, LocateFixed, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MapaGL } from '../components/mapa/MapaGL';
 import type { MapaGLRef } from '../components/mapa/MapaGL';
@@ -13,9 +13,10 @@ import { Boton } from '../components/ui/Boton';
 import { Esqueleto } from '../components/ui/Esqueleto';
 import { TemaBoton } from '../components/ui/TemaBoton';
 import { DATOS_REALES } from '../data/datasetActivo';
-import { hayWebGL, useEnLinea, useEscritorio } from '../hooks/useCapacidades';
+import { hayWebGL, prefiereMenosMovimiento, useEnLinea, useEscritorio } from '../hooks/useCapacidades';
 import { useCalculos } from '../hooks/useCalculos';
 import { leerEnlace } from '../lib/enlaces';
+import { lugaresVisibles } from '../lib/lugares';
 import { poligonoIsocrona, tieneCoordenadas, trazarRuta } from '../lib/geo';
 import type { LngLat } from '../lib/geo';
 import { useApp } from '../store/useApp';
@@ -27,7 +28,9 @@ export default function MapaPage() {
   const escritorio = useEscritorio();
   const enLinea = useEnLinea();
   const refMapa = useRef<MapaGLRef>(null);
-  const [anim, setAnim] = useState({ reproduciendo: true, ciclo: 0, terminada: false });
+  // Si el sistema pide reducir el movimiento, el recorrido no se anima solo (se ve completo),
+  // pero «Reproducir recorrido» sí lo anima cuando la persona lo pide.
+  const [anim, setAnim] = useState(() => ({ reproduciendo: !prefiereMenosMovimiento(), ciclo: 0, terminada: false }));
   const [mapaListo, setMapaListo] = useState(false);
   const [errorMapa, setErrorMapa] = useState<string | null>(null);
   const [claveMapa, setClaveMapa] = useState(0);
@@ -36,7 +39,7 @@ export default function MapaPage() {
 
   useEffect(() => {
     document.title = 'Mapa · Mini Maps';
-    const enlace = leerEnlace(params, useApp.getState().grafo.lugares.map((l) => l.id));
+    const enlace = leerEnlace(params, lugaresVisibles(useApp.getState().grafo).map((l) => l.id)); // solo lugares, no intersecciones
     if (Object.keys(enlace).length > 0) s.aplicarEnlace(enlace);
     else if (!useApp.getState().tourVisto) {
       const t = setTimeout(() => useApp.getState().iniciarTour(), 900);
@@ -69,13 +72,20 @@ export default function MapaPage() {
   const mostrarRuta = s.vista !== 'alcance';
   const rutaCoords = mostrarRuta && trazados && trazados.elegida.length > 1 ? trazados.elegida : null;
   const alternativas = useMemo(() => (mostrarRuta && trazados ? trazados.otras : []), [mostrarRuta, trazados]);
-  const isoPoligono = useMemo(() => (s.vista === 'alcance' ? poligonoIsocrona(s.grafo, calc.alcanzables, s.tMax) : null), [s.vista, s.grafo, calc.alcanzables, s.tMax]);
+  // La zona tarda decenas de ms: se calcula con prioridad baja para que el control deslizante no se trabe.
+  // Grafo, alcanzables y tiempo se difieren JUNTOS: los alcanzables son índices de ese grafo concreto.
+  const entradaIso = useMemo(() => ({ grafo: s.grafo, alcanzables: calc.alcanzables, tMax: s.tMax }), [s.grafo, calc.alcanzables, s.tMax]);
+  const isoDiferida = useDeferredValue(entradaIso);
+  const isoPoligono = useMemo(
+    () => (s.vista === 'alcance' ? poligonoIsocrona(isoDiferida.grafo, isoDiferida.alcanzables, isoDiferida.tMax) : null),
+    [s.vista, isoDiferida],
+  );
   const alcanzablesSet = useMemo(() => (s.vista === 'alcance' ? new Set(calc.alcanzables.map((a) => s.grafo.lugares[a.indice].id)) : null), [s.vista, calc.alcanzables, s.grafo]);
 
   // Reinicia la animación cuando cambia la ruta mostrada
   const claveRuta = `${s.origen}|${s.destino}|${s.alternativa}|${calc.rutas?.[s.alternativa].ruta?.join('-')}`;
   useEffect(() => {
-    setAnim((a) => ({ reproduciendo: true, ciclo: a.ciclo + 1, terminada: false }));
+    setAnim((a) => ({ reproduciendo: !prefiereMenosMovimiento(), ciclo: a.ciclo + 1, terminada: false }));
   }, [claveRuta]);
   const reproducir = () =>
     setAnim((a) => (a.terminada ? { reproduciendo: true, ciclo: a.ciclo + 1, terminada: false } : { ...a, reproduciendo: !a.reproduciendo }));
@@ -99,7 +109,7 @@ export default function MapaPage() {
   const etiquetaDatos = s.ejemplo ? `Ejercicio del documento · mapa esquemático` : DATOS_REALES ? 'Datos reales OSM · tiempos sin tráfico · esfuerzo estimado' : 'Datos ilustrativos';
 
   return (
-    <div className="relative h-screen overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="relative alto-pantalla overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       {/* Barra superior */}
       <header className="absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-2 border-b border-slate-200 bg-white/90 px-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
         <Link to="/" className={claseEnlaceBoton('secundario', 'sm')} aria-label="Volver al inicio">
@@ -141,6 +151,7 @@ export default function MapaPage() {
                 onFin={alTerminar}
                 onElegir={elegirDesdeMapa}
                 relleno={relleno}
+                escritorio={escritorio}
                 onListo={() => setMapaListo(true)}
                 onError={setErrorMapa}
               />
@@ -197,7 +208,7 @@ export default function MapaPage() {
 
       {/* Panel */}
       <PanelMapa forzarAlto={s.tourActivo}>
-        {s.vista === 'ruta' && <VistaRuta calc={calc} reproduciendo={anim.reproduciendo} terminada={anim.terminada} onReproducir={reproducir} />}
+        {s.vista === 'ruta' && <VistaRuta calc={calc} reproduciendo={anim.reproduciendo} terminada={anim.terminada} onReproducir={reproducir} conAnimacion={usaGL} />}
         {s.vista === 'alcance' && <VistaAlcance calc={calc} />}
         {s.vista === 'caminos' && <VistaCaminos calc={calc} />}
         {s.vista === 'avanzado' && <VistaAvanzada calc={calc} />}

@@ -6,15 +6,14 @@ import { calcularRutas, construirModelo } from '../lib/modelo';
 import type { Modelo, Rutas } from '../lib/modelo';
 import { isocrona } from '../lib/isocronas';
 import type { Alcanzable } from '../lib/isocronas';
-import { accesibilidad } from '../lib/accesibilidad';
-import type { Matriz, Pesos } from '../lib/tipos';
+import { terminales } from '../lib/lugares';
+import type { Pesos } from '../lib/tipos';
 
 export type EstadoRuta = 'sin-seleccion' | 'mismo-lugar' | 'pesos-invalidos' | 'sin-ruta' | 'ok';
 
 export interface Calculos {
   pesos: Pesos | null;
   modelo: Modelo;
-  R: Matriz;
   oi: number;
   di: number;
   rutas: Rutas | null;
@@ -34,7 +33,6 @@ export function useCalculos(): Calculos {
 
   const pesos = useMemo(() => controlesAPesos(controles), [controles]);
   const modelo = useMemo(() => construirModelo(grafo, pesos ?? IGUALES), [grafo, pesos]);
-  const R = useMemo(() => accesibilidad(modelo.M), [modelo.M]);
   const oi = useMemo(() => (origen ? indiceDe(grafo, origen) : -1), [grafo, origen]);
   const di = useMemo(() => (destino ? indiceDe(grafo, destino) : -1), [grafo, destino]);
 
@@ -42,7 +40,7 @@ export function useCalculos(): Calculos {
     () => (pesos && oi >= 0 && di >= 0 && oi !== di ? calcularRutas(grafo, modelo, oi, di) : null),
     [grafo, modelo, pesos, oi, di],
   );
-  const alcanzables = useMemo(() => (oi >= 0 ? isocrona(modelo.T, oi, tMax) : []), [modelo.T, oi, tMax]);
+  const alcanzables = useMemo(() => (oi >= 0 ? isocrona(modelo.T, oi, tMax, terminales(grafo)) : []), [grafo, modelo.T, oi, tMax]);
 
   let estado: EstadoRuta = 'ok';
   if (!pesos) estado = 'pesos-invalidos';
@@ -50,5 +48,5 @@ export function useCalculos(): Calculos {
   else if (oi === di) estado = 'mismo-lugar';
   else if (!rutas?.personalizada.ruta) estado = 'sin-ruta';
 
-  return { pesos, modelo, R, oi, di, rutas, estado, alcanzables };
+  return { pesos, modelo, oi, di, rutas, estado, alcanzables };
 }

@@ -18,7 +18,7 @@ export default {
         peligro: token('peligro'),
       },
       borderRadius: { tarjeta: 'var(--radio)' },
-      boxShadow: { suave: 'var(--sombra)', flota: 'var(--sombra-flota)' },
+      boxShadow: { suave: 'var(--sombra)', flota: 'var(--sombra-flota)', elevada: 'var(--sombra-flota)' },
       keyframes: {
         aparecer: { from: { opacity: '0', transform: 'scale(.6)' }, to: { opacity: '1', transform: 'scale(1)' } },
         subir: { from: { opacity: '0', transform: 'translateY(12px)' }, to: { opacity: '1', transform: 'none' } },

@@ -43,13 +43,14 @@ npm run build    # compilación de producción (carpeta dist)
 Por defecto la app usa un dataset **ilustrativo**. Para usar calles reales de Costa Rica:
 
 ```bash
-npm run datos          # descarga y genera src/data/real.json (≈ 3-5 minutos)
+npm run datos          # descarga y genera src/data/real.json (la primera vez puede tardar más de una hora; luego usa la caché)
 npm run dev            # la app detecta el archivo y lo usa automáticamente
 ```
 
-- `scripts/lugares.json` es la entrada editable: lugares (lat/lng), calles entre vecinos y un factor de congestión estimado (1.0–1.6).
-- `scripts/generar-datos.mjs` consulta **OSRM** (distancia, tiempo y trazado de cada calle) y **Open-Meteo** (altitud cada ~200 m). Pausa de 1.1 s entre llamadas, reintentos con backoff y caché en `scripts/cache/`.
+- `scripts/lugares.json` es la entrada editable: lugares (lat/lng) y un factor de congestión estimado por corredor (1.0–1.6).
+- `scripts/generar-datos.mjs` consulta **OSRM** (distancia, tiempo y trazado de cada calle), **Overpass** (las calles públicas por las que el carro llega a cada lugar) y **Open-Meteo** (altitud cada ~200 m; si se agota su cuota, **OpenTopoData**). Pausa de 1.1 s entre llamadas, reintentos con backoff y caché en `scripts/cache/`.
 - `npm run datos:offline` solo usa la caché. `npm run datos -- --salida otro.json` cambia el destino.
+- `npm run datos:verificar` revisa con OSRM que cada giro y cada calle de `real.json` se puedan manejar legalmente.
 - Al final valida: ids únicos, grafo conexo y disperso, distancia ≥ línea recta, esfuerzo entero en [1, 10]. Si algo falla, no escribe el archivo.
 - Después de generarlo, **suba `src/data/real.json` a GitHub** para que Vercel lo use (no necesita internet ni llaves).
 
@@ -58,7 +59,7 @@ npm run dev            # la app detecta el archivo y lo usa automáticamente
 |---|---|
 | Distancia (km) y trazado de la calle | Real (OpenStreetMap vía OSRM) |
 | Tiempo (min) | Real **sin tráfico** (velocidades libres de OSRM) |
-| Ascenso / descenso | Real, de un modelo de elevación de ~90 m de resolución (Open-Meteo) |
+| Ascenso / descenso | Real, de un modelo de elevación de ~90 m de resolución (Open-Meteo u OpenTopoData) |
 | Esfuerzo E (1–10) | **Estimación** con fórmula propia |
 | Congestión por corredor | **Estimación** manual (solo afecta a E) |
 | Coordenadas de los lugares | Aproximadas: corríjalas en `lugares.json` |
@@ -68,7 +69,7 @@ npm run dev            # la app detecta el archivo y lo usa automáticamente
 - `Es = 2·min((sin − 1)/0.6, 1)`, con `sin = distancia de ruta / distancia en línea recta`
 - `Ec = 3·min((c − 1)/0.6, 1)`, con `c` = congestión del corredor
 
-Atribuciones: © OpenStreetMap contributors · Open-Meteo.
+Atribuciones: © OpenStreetMap contributors · Open-Meteo · OpenTopoData.
 
 ---
 
@@ -85,8 +86,8 @@ Atribuciones: © OpenStreetMap contributors · Open-Meteo.
 - **Enlaces profundos:** `/mapa?o=CEN&d=CAR&a=40&b=40&g=20&v=alcance&t=30` → origen, destino, pesos (a = ruta corta/α, b = llegar rápido/β, g = camino tranquilo/γ), vista y tiempo de la isócrona.
 - **Sin WebGL, con movimiento reducido o en equipos limitados:** el hero usa un grafo 2D y el mapa cae al modo esquemático (SVG).
 - **Rendimiento:** `three` y `maplibre-gl` están en chunks propios y se cargan solo en la página que los usa.
-- **Cálculo:** todo en `src/lib` (TypeScript puro). Ninguna API externa calcula rutas: el Dijkstra y la combinación lineal C = α·D′ + β·T′ + γ·E′ son propios. OSRM/Open-Meteo solo se usaron una vez para generar `real.json`.
-- **Pruebas:** `npm test` (67 pruebas, 2 de ellas dependen de que exista `real.json`: ejercicios del documento, modelo, datos, geometría, enlaces, flujo origen→destino, navegación y renderizado de todas las páginas).
+- **Cálculo:** todo en `src/lib` (TypeScript puro). Ninguna API externa calcula rutas: el Dijkstra y la combinación lineal C = α·D′ + β·T′ + γ·E′ son propios. OSRM, Overpass y Open-Meteo/OpenTopoData solo se usaron una vez para generar `real.json`.
+- **Pruebas:** `npm test` (242 pruebas, 3 de ellas dependen de que exista `real.json`: ejercicios del documento, modelo, datos, geometría, enlaces, flujo origen→destino, navegación y renderizado de todas las páginas).
 
 ### Decisiones técnicas
 - Normalización `X′ = X / máx X` (escala pura) en lugar de min-max, para que con un solo criterio la ruta sea exactamente la óptima de ese criterio.
