@@ -16,6 +16,7 @@ import { DATOS_REALES } from '../data/datasetActivo';
 import { hayWebGL, prefiereMenosMovimiento, useEnLinea, useEscritorio } from '../hooks/useCapacidades';
 import { useCalculos } from '../hooks/useCalculos';
 import { leerEnlace } from '../lib/enlaces';
+import { lugaresVisibles } from '../lib/lugares';
 import { poligonoIsocrona, tieneCoordenadas, trazarRuta } from '../lib/geo';
 import type { LngLat } from '../lib/geo';
 import { useApp } from '../store/useApp';
@@ -38,7 +39,7 @@ export default function MapaPage() {
 
   useEffect(() => {
     document.title = 'Mapa · Mini Maps';
-    const enlace = leerEnlace(params, useApp.getState().grafo.lugares.map((l) => l.id));
+    const enlace = leerEnlace(params, lugaresVisibles(useApp.getState().grafo).map((l) => l.id)); // solo lugares, no intersecciones
     if (Object.keys(enlace).length > 0) s.aplicarEnlace(enlace);
     else if (!useApp.getState().tourVisto) {
       const t = setTimeout(() => useApp.getState().iniciarTour(), 900);

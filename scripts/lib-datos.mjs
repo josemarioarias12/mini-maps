@@ -121,16 +121,20 @@ export function calcularEsfuerzo({ ascenso, descenso, distanciaM, lineaRectaM, c
   return { valor: Math.round(acotar(1 + ep + es + ec, 1, 10)), g, sinuosidad, ep, es, ec };
 }
 
-/** ¿El grafo (lista de ids y de aristas) es conexo? Recorrido en anchura. */
-export function esConexoLista(ids, calles) {
-  if (ids.length === 0) return true;
-  const vecinos = new Map(ids.map((id) => [id, []]));
-  for (const c of calles) {
-    vecinos.get(c.a)?.push(c.b);
-    vecinos.get(c.b)?.push(c.a);
-  }
-  const visto = new Set([ids[0]]);
-  const cola = [ids[0]];
+/**
+ * Factor de congestión de una calle (ESTIMACIÓN manual, solo afecta al esfuerzo E): el de su corredor si
+ * está en la tabla; si no, el del centro de San José (si la calle está dentro de su radio) o el valor por defecto.
+ */
+export function congestionDeCalle({ corredor, puntoMedio }, tabla, posicionCentro) {
+  if (corredor && tabla.corredores[corredor] !== undefined) return tabla.corredores[corredor];
+  const enCentro = haversineM(puntoMedio, posicionCentro) <= tabla.centro.radioKm * 1000;
+  return enCentro ? tabla.centro.valor : tabla.porDefecto;
+}
+
+/** Vértices a los que se llega desde `inicio` siguiendo `vecinos` (recorrido en anchura). */
+function alcanzados(vecinos, inicio) {
+  const visto = new Set([inicio]);
+  const cola = [inicio];
   while (cola.length) {
     for (const v of vecinos.get(cola.shift()) ?? []) {
       if (!visto.has(v)) {
@@ -139,13 +143,37 @@ export function esConexoLista(ids, calles) {
       }
     }
   }
-  return visto.size === ids.length;
+  return visto;
 }
 
-/** Valida el resultado final. Devuelve una lista de errores (vacía = todo correcto). */
+/**
+ * ¿El grafo es conexo? Respeta el sentido de las calles de una vía (`unaVia`): desde el primer vértice se debe
+ * llegar a todos y todos deben poder volver a él (fuertemente conexo). Sin calles de una vía es la conexidad de siempre.
+ */
+export function esConexoLista(ids, calles) {
+  if (ids.length === 0) return true;
+  const ida = new Map(ids.map((id) => [id, []]));
+  const vuelta = new Map(ids.map((id) => [id, []]));
+  for (const c of calles) {
+    ida.get(c.a)?.push(c.b);
+    vuelta.get(c.b)?.push(c.a);
+    if (!c.unaVia) {
+      ida.get(c.b)?.push(c.a);
+      vuelta.get(c.a)?.push(c.b);
+    }
+  }
+  return alcanzados(ida, ids[0]).size === ids.length && alcanzados(vuelta, ids[0]).size === ids.length;
+}
+
+const HOLGURA_REDONDEO_KM = 0.005;
+
+/**
+ * Valida el resultado final. Devuelve una lista de errores (vacía = todo correcto). Las calles de un lugar empiezan
+ * en su acceso (`acceso: [lng, lat]`), no en su centro: con él se mide la línea recta.
+ */
 export function validar({ lugares, calles }) {
   const errores = [];
-  const porId = new Map(lugares.map((l) => [l.id, l]));
+  const porId = new Map(lugares.map((l) => [l.id, l.acceso ? { ...l, lng: l.acceso[0], lat: l.acceso[1] } : l]));
   if (porId.size !== lugares.length) errores.push('Hay ids de lugares repetidos.');
   const vistas = new Set();
   for (const c of calles) {
@@ -154,16 +182,18 @@ export function validar({ lugares, calles }) {
     const B = porId.get(c.b);
     if (!A || !B) { errores.push(`${nombre}: referencia a un lugar inexistente.`); continue; }
     if (c.a === c.b) errores.push(`${nombre}: una calle no puede unir un lugar consigo mismo.`);
-    const clave = [c.a, c.b].sort().join('|');
-    if (vistas.has(clave)) errores.push(`${nombre}: calle duplicada.`);
-    vistas.add(clave);
+    // Cada sentido (de A a B, de B a A) debe tener a lo sumo una calle: si no, las matrices serían ambiguas.
+    const sentidos = c.unaVia ? [`${c.a}>${c.b}`] : [`${c.a}>${c.b}`, `${c.b}>${c.a}`];
+    if (sentidos.some((s) => vistas.has(s))) errores.push(`${nombre}: calle duplicada (ya hay otra para ese sentido).`);
+    sentidos.forEach((s) => vistas.add(s));
     const rectaKm = haversineM([A.lng, A.lat], [B.lng, B.lat]) / 1000;
     if (!(c.d > 0) || !(c.t > 0)) errores.push(`${nombre}: distancia o tiempo no positivos.`);
-    if (c.d < rectaKm * 0.98) errores.push(`${nombre}: la distancia por calle (${c.d} km) es menor que la línea recta (${rectaKm.toFixed(2)} km).`);
+    // Holgura del 2 % y de 5 m: posiciones y distancias se guardan redondeadas a ~1 m (en calles de pocos metros pesa).
+    if (c.d < rectaKm * 0.98 - HOLGURA_REDONDEO_KM) errores.push(`${nombre}: la distancia por calle (${c.d} km) es menor que la línea recta (${rectaKm.toFixed(2)} km).`);
     if (c.d > 80) errores.push(`${nombre}: distancia sospechosa (${c.d} km).`);
     if (!Number.isInteger(c.e) || c.e < 1 || c.e > 10) errores.push(`${nombre}: esfuerzo fuera de [1,10] (${c.e}).`);
   }
-  if (!esConexoLista(lugares.map((l) => l.id), calles)) errores.push('El grafo no es conexo: hay lugares aislados.');
+  if (!esConexoLista(lugares.map((l) => l.id), calles)) errores.push('El grafo no es conexo: hay lugares a los que no se llega o de los que no se puede volver.');
   const maxAristas = (lugares.length * (lugares.length - 1)) / 2;
   if (lugares.length >= 8 && calles.length > maxAristas * 0.5) errores.push('El grafo no es disperso (más de la mitad de las aristas posibles).');
   return errores;

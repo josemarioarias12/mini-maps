@@ -9,6 +9,7 @@ import { isocrona } from '../lib/isocronas';
 import { indiceDe } from '../lib/matrices';
 import type { Grafo } from '../lib/tipos';
 import { DATASET, DATOS_REALES } from '../data/datasetActivo';
+import { esLugar, lugaresVisibles } from '../lib/lugares';
 
 /** Punto dentro de un anillo (ray casting). */
 function enAnillo(anillo: LngLat[], p: LngLat): boolean {
@@ -49,6 +50,18 @@ describe('Geometría del mapa', () => {
     expect(ida[0]).toEqual([-84.1, 9.9]);
     expect(vuelta[0]).toEqual([-84.05, 9.95]);
     expect(vuelta).toHaveLength(ida.length);
+  });
+
+  it('orienta la calle desde el ACCESO del lugar, aunque el centro quede más cerca del otro extremo', () => {
+    // Parque grande: el centro (marcador) está a 1.2 km de su acceso, más cerca del final de la calle.
+    const conAcceso: Grafo = {
+      lugares: [
+        { id: 'S', nombre: 'Parque', x: 0, y: 0, lat: 9.914, lng: -84.1, acceso: [-84.1, 9.9] },
+        { id: 'T', nombre: 'Otro', x: 0, y: 0, lat: 9.92, lng: -84.1 },
+      ],
+      calles: [{ a: 'S', b: 'T', d: 2.3, t: 4, e: 2, geometria: [[-84.1, 9.9], [-84.11, 9.91], [-84.1, 9.92]] }],
+    };
+    expect(geometriaOrientada(conAcceso, conAcceso.calles[0], 'S')[0]).toEqual([-84.1, 9.9]);
   });
 
   it('sin trazado real, la calle es una recta entre los dos lugares', () => {
@@ -119,11 +132,29 @@ describe('Isócrona en el mapa', () => {
   });
 });
 
+describe('Isócrona: un lugar al que no se llega a tiempo no queda sombreado', () => {
+  it('aunque una calle alcanzable pase cerca, la zona deja un hueco alrededor del lugar', () => {
+    // A (origen) y, a 300 m, el lugar L: solo se llega a L por una calle larga (20 min), así que en 5 min no.
+    const cerca: Grafo = {
+      lugares: [
+        { id: 'A', nombre: 'A', x: 0, y: 0, lat: 9.9, lng: -84.1 },
+        { id: 'L', nombre: 'L', x: 0, y: 0, lat: 9.9027, lng: -84.1 },
+      ],
+      calles: [{ a: 'A', b: 'L', d: 10, t: 20, e: 2, geometria: [[-84.1, 9.9], [-84.05, 9.9], [-84.05, 9.95], [-84.1, 9.9027]] }],
+    };
+    const tiempos = isocrona(construirModelo(cerca, { alfa: 0, beta: 1, gamma: 0 }).T, 0, 5);
+    const zona = poligonoIsocrona(cerca, tiempos, 5)!;
+    expect(enZona(zona, [-84.1, 9.9])).toBe(true); // el origen sí
+    expect(enZona(zona, [-84.1, 9.9027])).toBe(false); // L no, aunque esté dentro del círculo del origen
+  });
+});
+
 describe('Isócrona: la zona sombreada no miente', () => {
   // Solo con datos reales: en el dataset ilustrativo las calles son rectas y alguna pasa
   // (geométricamente) por encima de otro lugar, así que la franja de la calle lo cubre con razón.
   const grafo = DATASET;
-  const casos = grafo.lugares.flatMap((origen) => [15, 30, 45].map((tMax) => ({ origen: origen.id, tMax })));
+  const lugares = lugaresVisibles(grafo); // las intersecciones no son origen ni destino de nadie
+  const casos = lugares.flatMap((origen) => [15, 30, 45].map((tMax) => ({ origen: origen.id, tMax })));
 
   it.skipIf(!DATOS_REALES)('ningún lugar al que no se llega a tiempo queda dentro de la zona', () => {
     const errores: string[] = [];
@@ -135,6 +166,7 @@ describe('Isócrona: la zona sombreada no miente', () => {
       const tiempos = isocrona(T, indiceDe(grafo, origen), Infinity);
       for (const { indice, tiempo } of tiempos) {
         const l = grafo.lugares[indice];
+        if (!esLugar(l)) continue;
         // margen de 3 min: un lugar justo en el borde puede caer en el contorno
         if (tiempo > tMax + 3 && enZona(zona, [l.lng as number, l.lat as number])) errores.push(`${origen}→${l.id} (${tMax} min)`);
       }

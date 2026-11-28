@@ -17,7 +17,10 @@ export function identidad(n: number): Matriz {
   return I;
 }
 
-/** Matriz de adyacencia simple M (0/1): simétrica y con diagonal en 0. */
+/**
+ * Matriz de adyacencia M (0/1) con diagonal en 0: mij = 1 si una calle permite ir de i a j. Simétrica, salvo en las
+ * calles de una sola vía de los datos reales.
+ */
 export function matrizAdyacencia(g: Grafo): Matriz {
   const M = crearMatriz(g.lugares.length, 0);
   for (const c of g.calles) {
@@ -25,7 +28,7 @@ export function matrizAdyacencia(g: Grafo): Matriz {
     const j = indiceDe(g, c.b);
     if (i < 0 || j < 0 || i === j) continue;
     M[i][j] = 1;
-    M[j][i] = 1;
+    if (!c.unaVia) M[j][i] = 1;
   }
   return M;
 }
@@ -40,7 +43,7 @@ export function matrizPonderada(g: Grafo, campo: Metrica): Matriz {
     const j = indiceDe(g, c.b);
     if (i < 0 || j < 0 || i === j) continue;
     W[i][j] = c[campo];
-    W[j][i] = c[campo];
+    if (!c.unaVia) W[j][i] = c[campo];
   }
   return W;
 }
@@ -81,15 +84,22 @@ export function normalizarPesos(p: Pesos): Pesos | null {
   return { alfa: p.alfa / suma, beta: p.beta / suma, gamma: p.gamma / suma };
 }
 
+/**
+ * Producto A·B: (A·B)ij = Σk aik·bkj. Se recorre fila por fila y se saltan los aik = 0: con una matriz de
+ * adyacencia a la izquierda (cada vértice tiene pocas calles) es mucho más rápido y el resultado es el mismo.
+ */
 export function multiplicar(A: Matriz, B: Matriz): Matriz {
   const n = A.length;
   const P = crearMatriz(n, 0);
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      let s = 0;
-      for (let k = 0; k < n; k++) s += A[i][k] * B[k][j];
-      P[i][j] = s;
+  for (let i = 0; i < n; i++) {
+    const fila = P[i];
+    for (let k = 0; k < n; k++) {
+      const a = A[i][k];
+      if (a === 0) continue;
+      const Bk = B[k];
+      for (let j = 0; j < n; j++) fila[j] += a * Bk[j];
     }
+  }
   return P;
 }
 
@@ -97,10 +107,15 @@ export function sumar(A: Matriz, B: Matriz): Matriz {
   return A.map((fila, i) => fila.map((v, j) => v + B[i][j]));
 }
 
+/** Submatriz con las filas y columnas `indices` (en ese orden): para mostrar una parte de una matriz grande. */
+export function submatriz(M: Matriz, indices: number[]): Matriz {
+  return indices.map((i) => indices.map((j) => M[i][j]));
+}
+
 /** M^k (k ≥ 0). M^0 = I. */
 export function potencia(M: Matriz, k: number): Matriz {
   let P = identidad(M.length);
-  for (let i = 0; i < k; i++) P = multiplicar(P, M);
+  for (let i = 0; i < k; i++) P = multiplicar(M, P); // M·M^(i) = M^(i+1); M a la izquierda por ser dispersa
   return P;
 }
 

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "datos": "node scripts/generar-datos.mjs",
-    "datos:offline": "node scripts/generar-datos.mjs --offline"
+    "datos:offline": "node scripts/generar-datos.mjs --offline",
+    "datos:verificar": "node scripts/verificar-legalidad.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.114.3",

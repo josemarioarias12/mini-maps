@@ -81,6 +81,26 @@ describe('Mapa real: marcadores', () => {
   });
 });
 
+describe('Mapa real: red vial con intersecciones', () => {
+  it('solo los lugares tienen marcador (las intersecciones son parte de las calles)', async () => {
+    const conCruce = { ...GRAFO, lugares: [...GRAFO.lugares, { id: 'I01', nombre: 'Cruce Ruta 27', tipo: 'interseccion' as const, x: 0, y: 0, lat: 9.93, lng: -84.12 }] };
+    await montar(propsBase({ grafo: conCruce }));
+    expect(document.querySelectorAll('button.mk')).toHaveLength(GRAFO.lugares.length);
+    expect(document.querySelector('button.mk[title="Cruce Ruta 27"]')).toBeNull();
+  });
+});
+
+describe('Mapa real: acceso de los lugares', () => {
+  it('une con un trazo punteado el marcador del origen y del destino con su acceso (donde empieza la ruta)', async () => {
+    const conAccesos = {
+      ...GRAFO,
+      lugares: GRAFO.lugares.map((l) => (l.id === 'SAN' || l.id === 'CAR' ? { ...l, acceso: [(l.lng as number) + 0.003, (l.lat as number) + 0.002] as [number, number] } : l)),
+    };
+    const { mapa } = await montar(propsBase({ grafo: conAccesos, origen: 'SAN', destino: 'CAR' }));
+    expect((mapa.getSource('accesos')?.data as { features: unknown[] }).features).toHaveLength(2);
+  });
+});
+
 describe('Mapa real: movimiento reducido (preferencia del sistema)', () => {
   const pideReducir = () =>
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }));
@@ -131,6 +151,25 @@ describe('Mapa real: tarjeta al tocar un lugar', () => {
     expect(PopupFalso.ultimo?.opciones?.focusAfterOpen).toBe(false);
     act(() => marcador('Escazú').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })));
     expect(PopupFalso.ultimo?.opciones?.focusAfterOpen).toBe(true);
+  });
+});
+
+describe('Mapa real: sentido de las calles', () => {
+  it('las calles de una sola vía llevan flechas de sentido, también después de cambiar el tema', async () => {
+    const grafo = { ...GRAFO, calles: GRAFO.calles.map((c, i) => (i === 0 ? { ...c, unaVia: true } : c)) };
+    const { mapa, actualizar } = await montar(propsBase({ grafo }));
+    const propiedades = () => (mapa.getSource('calles')?.data as { features: { properties: { unaVia: boolean } }[] }).features.map((f) => f.properties.unaVia);
+    expect(propiedades().filter(Boolean)).toHaveLength(1);
+    expect(mapa.getLayer('calles-sentido')).toBeDefined();
+    expect(mapa.hasImage('flecha-sentido')).toBe(true);
+    // A la derecha del sentido de circulación: en una vía de dos calzadas las flechas opuestas no se superponen («✕»).
+    const capa = mapa.getLayer('calles-sentido') as unknown as { layout: Record<string, unknown> };
+    expect((capa.layout['icon-offset'] as number[])[1]).toBeGreaterThan(0);
+
+    actualizar({ oscuro: true });
+    act(() => mapa.terminarRecargaEstilo());
+    expect(mapa.getLayer('calles-sentido')).toBeDefined();
+    expect(mapa.hasImage('flecha-sentido')).toBe(true);
   });
 });
 

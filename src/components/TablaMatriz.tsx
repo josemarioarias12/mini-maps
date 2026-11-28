@@ -8,9 +8,12 @@ interface Props {
   resaltar?: [number, number] | null;
 }
 
-/** Formatea un valor: ∞ para Infinity, enteros sin decimales. */
+const GRANDE = 1e6; // en la red vial, R = I + M + … + Mⁿ⁻¹ tiene entradas del orden de 10⁵⁰
+
+/** Formatea un valor: ∞ para Infinity, notación científica si es enorme, enteros sin decimales. */
 export function formato(v: number, decimales: number): string {
   if (v === Infinity) return '∞';
+  if (Math.abs(v) >= GRANDE) return v.toExponential(2);
   return Number.isInteger(v) && decimales === 0 ? String(v) : v.toFixed(decimales);
 }
 

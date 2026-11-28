@@ -20,6 +20,7 @@ import { GRAFO_DEMO } from '../data/demo';
 import { resolverEj1, resolverEj2, resolverEj3 } from '../data/ejercicios';
 import { puede3D, useEnPantalla } from '../hooks/useCapacidades';
 import { crearEnlace } from '../lib/enlaces';
+import { FUENTE_ELEVACION } from '../data/datasetActivo';
 
 // La escena 3D (three.js) se descarga solo si el equipo puede mostrarla y el hero está a la vista.
 const Escena3D = lazy(() => import('../components/landing/Escena3D'));
@@ -241,7 +242,7 @@ export default function Landing() {
         <div className="mx-auto max-w-6xl space-y-2 px-5">
           <p><strong>Mini Maps</strong> · Álgebra Lineal · Universidad CENFOTEC · Profesor: Edwin Armando Quesada Solano</p>
           <p>Equipo: Jose Mario Arias Matamoros, Dylan Josue Chaves Hernández, Bryan Aleman Marcia y Alexander Gonzáles Castillo.</p>
-          <p className="text-xs text-slate-500">Mapa base © OpenStreetMap contributors © CARTO · Elevación: Open-Meteo. Los tiempos son sin tráfico en tiempo real y el esfuerzo es una estimación.</p>
+          <p className="text-xs text-slate-500">Mapa base © OpenStreetMap contributors © CARTO · Elevación: {FUENTE_ELEVACION}. Los tiempos son sin tráfico en tiempo real y el esfuerzo es una estimación.</p>
         </div>
       </footer>
     </div>

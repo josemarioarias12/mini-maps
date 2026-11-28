@@ -103,6 +103,37 @@ body { font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: rgb
 .pp-destino:hover { background: #b91c1c; }
 .maplibregl-ctrl-top-right { top: 56px; }
 
+/* ---------- Escala y atribución del mapa (con .mapa-gl para ganarle a maplibre-gl.css) ---------- */
+/* Abajo a la derecha, en una fila: la escala y, a su derecha, el botón de información. */
+.mapa-gl .maplibregl-ctrl-bottom-right { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 8px; padding: 0 12px 12px 0; }
+.mapa-gl .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0; float: none; }
+.mapa-gl .maplibregl-ctrl-scale {
+  border: 2px solid rgb(var(--c-texto) / .55); border-top: 0; border-radius: 0 0 6px 6px;
+  background: rgb(var(--c-superficie) / .9); color: rgb(var(--c-texto)); box-shadow: var(--sombra);
+  font: 600 11px/1.6 Inter, sans-serif; padding: 1px 8px; backdrop-filter: blur(6px);
+}
+.mapa-gl .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: rgb(var(--c-superficie) / .92); color: rgb(var(--c-texto)); box-shadow: var(--sombra);
+  border-radius: 9999px; min-height: 24px; font: 500 11px/24px Inter, sans-serif; backdrop-filter: blur(6px);
+}
+.mapa-gl .maplibregl-ctrl-attrib a { color: inherit; }
+.mapa-gl .maplibregl-ctrl-scale { text-align: center; }
+.mapa-gl .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { padding: 0; min-height: 26px; width: 26px; }
+.mapa-gl .maplibregl-ctrl-attrib-button { width: 26px; height: 26px; border-radius: 9999px; background-color: transparent; background-position: center; background-size: 20px; }
+/* Ícono «i» claro en tema oscuro (mismo trazo que el de MapLibre) */
+.dark .mapa-gl .maplibregl-ctrl-attrib-button {
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='%23e2e8f0' fill-rule='evenodd' viewBox='0 0 20 20'%3E%3Cpath d='M4 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0m5-3a1 1 0 1 0 2 0 1 1 0 1 0-2 0m0 3a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0'/%3E%3C/svg%3E");
+}
+
+/* ---------- Barras de desplazamiento discretas (panel, listas) ---------- */
+.scroll-suave::-webkit-scrollbar { width: 10px; height: 10px; }
+.scroll-suave::-webkit-scrollbar-track { background: transparent; }
+.scroll-suave::-webkit-scrollbar-thumb { background: rgb(var(--c-suave) / .35); border-radius: 9999px; border: 3px solid transparent; background-clip: content-box; }
+.scroll-suave::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--c-suave) / .6); }
+@supports not selector(::-webkit-scrollbar) {
+  .scroll-suave { scrollbar-width: thin; scrollbar-color: rgb(var(--c-suave) / .45) transparent; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .ruta-animada, .mk, .animate-pulso, .animate-subir, .animate-aparecer { animation: none !important; }

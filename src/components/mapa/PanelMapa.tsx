@@ -57,7 +57,7 @@ export function PanelMapa({ children, forzarAlto }: { children: ReactNode; forza
           aria-hidden={!abierto}
           className={`absolute bottom-4 left-4 top-[4.25rem] z-20 flex w-[400px] flex-col overflow-hidden rounded-tarjeta border border-slate-200 bg-white/95 shadow-elevada backdrop-blur transition-all duration-300 dark:border-slate-700 dark:bg-slate-900/95 ${abierto ? '' : 'invisible -translate-x-[420px]'}`}
         >
-          <div className="flex-1 overflow-y-auto p-4" data-panel-scroll>
+          <div className="scroll-suave flex-1 overflow-y-auto px-5 py-5" data-panel-scroll>
             {children}
           </div>
         </aside>
@@ -99,7 +99,7 @@ export function PanelMapa({ children, forzarAlto }: { children: ReactNode; forza
           <ChevronsUpDown size={13} aria-hidden /> Cambiar tamaño
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 pb-6">{children}</div>
+      <div className="scroll-suave flex-1 overflow-y-auto px-5 pb-6">{children}</div>
     </aside>
   );
 }

@@ -81,3 +81,61 @@ describe('Editor: campos numéricos', () => {
     expect(cambios[0].calles.find((c) => c.a === 'ALA' && c.b === 'SJO')?.t).toBe(25);
   });
 });
+
+describe('Editor: calles de una sola vía (datos reales)', () => {
+  const elegir = (etiqueta: string, id: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: id } });
+
+  it('se puede agregar una calle de una sola vía (de Lugar 1 a Lugar 2)', () => {
+    const cambios = montarEditor();
+    elegir('Lugar 1', 'ALA');
+    elegir('Lugar 2', 'CAR');
+    fireEvent.click(screen.getByLabelText(/Una sola vía/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar calle' }));
+    expect(cambios[cambios.length - 1].calles.find((c) => c.a === 'ALA' && c.b === 'CAR')).toMatchObject({ unaVia: true });
+  });
+
+  it('una calle de una vía en el sentido contrario de otra de una vía no es un duplicado', () => {
+    const cambios: Grafo[] = [];
+    const grafo = { ...copiarGrafo(GRAFO_EJEMPLO), calles: [{ a: 'ALA', b: 'CAR', d: 30, t: 40, e: 3, unaVia: true }] };
+    render(<TabEditor grafo={grafo} setGrafo={(g) => cambios.push(g)} onRestablecer={() => undefined} />);
+    elegir('Lugar 1', 'CAR');
+    elegir('Lugar 2', 'ALA');
+    fireEvent.click(screen.getByLabelText(/Una sola vía/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar calle' }));
+    expect(cambios).toHaveLength(1);
+    expect(screen.getByText('ALA→CAR')).toBeTruthy(); // la lista muestra el sentido
+  });
+
+  it('una calle de doble sentido donde ya hay una de una vía es un duplicado', () => {
+    const cambios: Grafo[] = [];
+    const grafo = { ...copiarGrafo(GRAFO_EJEMPLO), calles: [{ a: 'ALA', b: 'CAR', d: 30, t: 40, e: 3, unaVia: true }] };
+    render(<TabEditor grafo={grafo} setGrafo={(g) => cambios.push(g)} onRestablecer={() => undefined} />);
+    elegir('Lugar 1', 'CAR');
+    elegir('Lugar 2', 'ALA');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar calle' }));
+    expect(cambios).toHaveLength(0);
+    expect(screen.getByText(/ya existe/i)).toBeTruthy();
+  });
+
+  it('al borrar un lugar, una intersección a la que solo llegan calles (sin salida) también se quita', () => {
+    const cambios: Grafo[] = [];
+    // P → I ← R (de una vía hacia I) e I → Q: sin Q, de I ya no se puede salir.
+    const grafo: Grafo = {
+      lugares: [
+        { id: 'P', nombre: 'P', x: 0, y: 0 },
+        { id: 'R', nombre: 'R', x: 0, y: 0 },
+        { id: 'Q', nombre: 'Q', x: 0, y: 0 },
+        { id: 'I', nombre: 'Cruce', x: 0, y: 0, tipo: 'interseccion' },
+      ],
+      calles: [
+        { a: 'P', b: 'I', d: 1, t: 1, e: 1, unaVia: true },
+        { a: 'R', b: 'I', d: 1, t: 1, e: 1, unaVia: true },
+        { a: 'I', b: 'Q', d: 1, t: 1, e: 1, unaVia: true },
+      ],
+    };
+    render(<TabEditor grafo={grafo} setGrafo={(g) => cambios.push(g)} onRestablecer={() => undefined} />);
+    fireEvent.click(screen.getByLabelText('Eliminar Q'));
+    expect(cambios[0].lugares.map((l) => l.id)).toEqual(['P', 'R']);
+    expect(cambios[0].calles).toEqual([]);
+  });
+});

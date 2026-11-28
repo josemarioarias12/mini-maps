@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { Calle, Grafo } from '../lib/tipos';
 import { Aviso, Seccion, clBoton, clBotonPrimario, clInput } from './ui/basicos';
 import { tieneCoordenadas } from '../lib/geo';
+import { esLugar, lugaresVisibles } from '../lib/lugares';
 import { CampoNumero } from './ui/CampoNumero';
+import { calleEntre } from '../lib/calles';
 
 interface Props {
   grafo: Grafo;
@@ -19,6 +21,30 @@ function siglaUnica(nombre: string, existentes: string[]): string {
   return s;
 }
 
+/**
+ * Quita las intersecciones que ya no sirven para pasar: sin calle por la que llegar, sin calle por la que salir
+ * (respetando las de una vía) o con un solo vecino. Repite hasta que no quede ninguna.
+ */
+function sinCrucesColgando(g: Grafo): Grafo {
+  const llegan = new Map<string, Set<string>>();
+  const salen = new Map<string, Set<string>>();
+  const unir = (de: string, a: string) => {
+    salen.set(de, (salen.get(de) ?? new Set()).add(a));
+    llegan.set(a, (llegan.get(a) ?? new Set()).add(de));
+  };
+  g.calles.forEach((c) => {
+    unir(c.a, c.b);
+    if (!c.unaVia) unir(c.b, c.a);
+  });
+  const colgado = (id: string): boolean => {
+    const [entrada, salida] = [llegan.get(id) ?? new Set<string>(), salen.get(id) ?? new Set<string>()];
+    return !entrada.size || !salida.size || new Set([...entrada, ...salida]).size < 2;
+  };
+  const colgando = new Set(g.lugares.filter((l) => !esLugar(l) && colgado(l.id)).map((l) => l.id));
+  if (colgando.size === 0) return g;
+  return sinCrucesColgando({ lugares: g.lugares.filter((l) => !colgando.has(l.id)), calles: g.calles.filter((c) => !colgando.has(c.a) && !colgando.has(c.b)) });
+}
+
 export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
   const [nombre, setNombre] = useState('');
   const geo = tieneCoordenadas(grafo);
@@ -29,6 +55,7 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [nueva, setNueva] = useState({ d: 5, t: 10, e: 3 });
+  const [unaVia, setUnaVia] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const agregarLugar = () => {
@@ -39,14 +66,14 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
     setError(null);
   };
 
-  const eliminarLugar = (id: string) =>
-    setGrafo({ lugares: grafo.lugares.filter((l) => l.id !== id), calles: grafo.calles.filter((c) => c.a !== id && c.b !== id) });
+  const eliminarLugar = (id: string) => setGrafo(sinCrucesColgando({ lugares: grafo.lugares.filter((l) => l.id !== id), calles: grafo.calles.filter((c) => c.a !== id && c.b !== id) }));
 
   const agregarCalle = () => {
     if (!a || !b) return setError('Elija los dos lugares que conecta la calle.');
     if (a === b) return setError('Una calle debe conectar dos lugares distintos.');
-    if (grafo.calles.some((c) => (c.a === a && c.b === b) || (c.a === b && c.b === a))) return setError('Esa calle ya existe: edite sus valores abajo.');
-    setGrafo({ ...grafo, calles: [...grafo.calles, { a, b, ...nueva }] });
+    // Cada sentido admite una sola calle: una de una vía solo choca con otra que ya permita ir de Lugar 1 a Lugar 2.
+    if (calleEntre(grafo, a, b) || (!unaVia && calleEntre(grafo, b, a))) return setError('Esa calle ya existe: edite sus valores abajo.');
+    setGrafo({ ...grafo, calles: [...grafo.calles, { a, b, ...nueva, ...(unaVia ? { unaVia: true } : {}) }] });
     setError(null);
   };
 
@@ -55,6 +82,8 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
 
   const eliminarCalle = (i: number) => setGrafo({ ...grafo, calles: grafo.calles.filter((_, k) => k !== i) });
   const nom = (id: string) => grafo.lugares.find((l) => l.id === id)?.id ?? id;
+  const lugares = lugaresVisibles(grafo);
+  const intersecciones = grafo.lugares.filter((l) => !esLugar(l));
 
   return (
     <div>
@@ -93,20 +122,29 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
             <label key={et as string} className="text-xs">{et as string}
               <select className={clInput} value={val as string} onChange={(e) => (set as (v: string) => void)(e.target.value)}>
                 <option value="">— elegir —</option>
-                {grafo.lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+                {lugares.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
+                {intersecciones.length > 0 && (
+                  <optgroup label="Intersecciones de la red">
+                    {intersecciones.map((l) => <option key={l.id} value={l.id}>{`${l.id} · ${l.nombre}`}</option>)}
+                  </optgroup>
+                )}
               </select>
             </label>
           ))}
           <label className="text-xs">Distancia (km)
-            <CampoNumero className={clInput} min={0.1} max={999} valor={nueva.d} onConfirmar={(d) => setNueva({ ...nueva, d })} />
+            <CampoNumero className={clInput} min={0.001} max={999} valor={nueva.d} onConfirmar={(d) => setNueva({ ...nueva, d })} />
           </label>
           <label className="text-xs">Tiempo (min)
-            <CampoNumero className={clInput} min={1} max={999} valor={nueva.t} onConfirmar={(t) => setNueva({ ...nueva, t })} />
+            <CampoNumero className={clInput} min={0.01} max={999} valor={nueva.t} onConfirmar={(t) => setNueva({ ...nueva, t })} />
           </label>
           <label className="text-xs">Esfuerzo (1-10)
             <CampoNumero className={clInput} min={1} max={10} valor={nueva.e} onConfirmar={(e) => setNueva({ ...nueva, e })} />
           </label>
           <div className="flex items-end"><button className={clBotonPrimario} onClick={agregarCalle}>Agregar calle</button></div>
+          <label className="col-span-2 flex items-center gap-2 text-xs">
+            <input type="checkbox" className="h-4 w-4 accent-blue-600" checked={unaVia} onChange={(e) => setUnaVia(e.target.checked)} />
+            Una sola vía (solo se puede ir de Lugar 1 a Lugar 2)
+          </label>
         </div>
       </Seccion>
 
@@ -114,13 +152,13 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
         <div className="space-y-1">
           {grafo.calles.map((c, i) => (
             <div key={`${c.a}-${c.b}`} className="flex items-center gap-1 text-xs">
-              <span className="w-16 shrink-0 font-mono">{nom(c.a)}–{nom(c.b)}</span>
+              <span className="w-16 shrink-0 font-mono" title={c.unaVia ? `Una sola vía: de ${c.a} a ${c.b}` : 'Doble sentido'}>{`${nom(c.a)}${c.unaVia ? '→' : '–'}${nom(c.b)}`}</span>
               {(['d', 't', 'e'] as const).map((campo) => (
                 <CampoNumero
                   key={campo}
                   aria-label={`${campo === 'd' ? 'Distancia' : campo === 't' ? 'Tiempo' : 'Esfuerzo'} de ${c.a} a ${c.b}`}
                   className="w-14 rounded border border-slate-300 bg-white px-1 py-0.5 dark:border-slate-700 dark:bg-slate-900"
-                  min={campo === 'd' ? 0.1 : 1}
+                  min={campo === 'd' ? 0.001 : campo === 't' ? 0.01 : 1} // en la red vial hay calles de pocos metros y segundos
                   max={campo === 'e' ? 10 : 999}
                   valor={c[campo]}
                   onConfirmar={(n) => editarCalle(i, campo, n)}
@@ -130,12 +168,12 @@ export function TabEditor({ grafo, setGrafo, onRestablecer }: Props) {
             </div>
           ))}
         </div>
-        <p className="mt-1 text-[11px] text-slate-500">Orden de los campos: km · min · esfuerzo.</p>
+        <p className="mt-1 text-[11px] text-slate-500">Orden de los campos: km · min · esfuerzo. «A→B»: una sola vía; «A–B»: doble sentido.</p>
       </Seccion>
 
-      <Seccion titulo={`Lugares (${grafo.lugares.length})`}>
+      <Seccion titulo={`Lugares (${lugares.length})`}>
         <ul className="space-y-1 text-sm">
-          {grafo.lugares.map((l) => (
+          {lugares.map((l) => (
             <li key={l.id} className="flex items-center justify-between">
               <span><span className="mr-2 font-mono text-xs text-slate-500">{l.id}</span>{l.nombre}</span>
               <button className="px-1 text-red-600" aria-label={`Eliminar ${l.nombre}`} onClick={() => eliminarLugar(l.id)}>✕</button>

@@ -99,7 +99,7 @@ export function BuscadorLugar({ etiqueta, valor, lugares, onChange, placeholder 
           id={`${idBase}-lista`}
           role="listbox"
           aria-label={`Lugares para ${etiqueta.toLowerCase()}`}
-          className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevada dark:border-slate-700 dark:bg-slate-900"
+          className="scroll-suave absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-elevada dark:border-slate-700 dark:bg-slate-900"
         >
           {opciones.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">Sin resultados</li>}
           {opciones.map((l, i) => (

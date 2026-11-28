@@ -1,3 +1,4 @@
+import { calleEntre } from './calles';
 import type { Grafo, Matriz } from './tipos';
 
 /** Una iteración del algoritmo (para mostrar la tabla de pasos). */
@@ -15,8 +16,12 @@ export interface ResultadoDijkstra {
   pasos: PasoDijkstra[];
 }
 
-/** Dijkstra sobre una matriz de pesos W (∞ = sin arista). Complejidad O(n²). */
-export function dijkstra(W: Matriz, origen: number): ResultadoDijkstra {
+/**
+ * Dijkstra sobre una matriz de pesos W (∞ = sin arista). Complejidad O(n²).
+ * `noAtravesar[i]`: el vértice i puede ser el final de un camino pero no un punto de paso (un lugar terminal de los
+ * datos reales: se llega a él o se sale de él, pero no se pasa por él). El origen siempre se puede dejar.
+ */
+export function dijkstra(W: Matriz, origen: number, noAtravesar: boolean[] = []): ResultadoDijkstra {
   const n = W.length;
   const dist = Array<number>(n).fill(Infinity);
   const pred = Array<number | null>(n).fill(null);
@@ -34,9 +39,9 @@ export function dijkstra(W: Matriz, origen: number): ResultadoDijkstra {
     if (u === -1) break; // el resto es inalcanzable
     visitado[u] = true;
 
-    // 2) Relajar las aristas que salen de u.
+    // 2) Relajar las aristas que salen de u (salvo que u sea un lugar que no se atraviesa).
     const actualizados: number[] = [];
-    for (let v = 0; v < n; v++) {
+    for (let v = 0; v < n && !(noAtravesar[u] && u !== origen); v++) {
       const w = W[u][v];
       if (v === u || visitado[v] || !Number.isFinite(w)) continue;
       if (dist[u] + w < dist[v]) {
@@ -69,8 +74,8 @@ export interface ResultadoRuta {
   pasos: PasoDijkstra[];
 }
 
-export function rutaMinima(W: Matriz, origen: number, destino: number): ResultadoRuta {
-  const r = dijkstra(W, origen);
+export function rutaMinima(W: Matriz, origen: number, destino: number, noAtravesar: boolean[] = []): ResultadoRuta {
+  const r = dijkstra(W, origen, noAtravesar);
   const costo = r.dist[destino] ?? Infinity;
   const ruta = Number.isFinite(costo) ? reconstruirRuta(r.pred, origen, destino) : null;
   return { ruta, costo, pasos: r.pasos };
@@ -82,9 +87,7 @@ export function totalesRuta(g: Grafo, ruta: number[]): { d: number; t: number; e
   let t = 0;
   let e = 0;
   for (let k = 0; k < ruta.length - 1; k++) {
-    const a = g.lugares[ruta[k]].id;
-    const b = g.lugares[ruta[k + 1]].id;
-    const c = g.calles.find((c) => (c.a === a && c.b === b) || (c.a === b && c.b === a));
+    const c = calleEntre(g, g.lugares[ruta[k]].id, g.lugares[ruta[k + 1]].id);
     if (c) {
       d += c.d;
       t += c.t;

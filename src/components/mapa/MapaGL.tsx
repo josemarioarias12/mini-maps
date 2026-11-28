@@ -3,10 +3,13 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import type { Map as MLMap, Marker, Popup, StyleSpecification } from 'maplibre-gl';
 import type { Grafo, Lugar } from '../../lib/tipos';
 import type { LngLat, Zona } from '../../lib/geo';
-import { interpolar, limites, trozoHasta } from '../../lib/geo';
+import { distanciaKm, interpolar, limites, trozoHasta } from '../../lib/geo';
+import { esLugar } from '../../lib/lugares';
 import type { Vista } from '../../lib/enlaces';
 import { prefiereMenosMovimiento } from '../../hooks/useCapacidades';
 import { callesGeoJSON, fijarDatos, instalarCapas, lineaGeoJSON, lineasGeoJSON, zonaGeoJSON } from './capasMapa';
+import { atribucionCerrada } from './atribucion';
+import { FUENTE_ELEVACION } from '../../data/datasetActivo';
 import { aplicarEstado, crearMarcador, ordenarEtiquetas } from './marcadores';
 import type { EstadoMarcador, Marcador } from './marcadores';
 
@@ -15,7 +18,7 @@ type MapLibre = typeof import('maplibre-gl');
 const ESTILO_CLARO = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
 const ESTILO_OSCURO = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 // OSM y CARTO ya los declaran los estilos base (vectorial y raster); aquí solo lo que no viene en ellos.
-const ATRIBUCION = ['Open-Meteo'];
+const ATRIBUCION = [FUENTE_ELEVACION];
 
 /** Plan B: teselas raster de CARTO si el estilo vectorial no carga. */
 const estiloRaster = (oscuro: boolean): StyleSpecification => ({
@@ -56,6 +59,16 @@ interface Props {
 }
 
 const DURACION_MS = 9000;
+const MIN_TRAMO_A_PIE_M = 15;
+
+/** Trazos del marcador del origen y del destino a su acceso en carro (si están separados). */
+function tramosAPie(q: Pick<Props, 'grafo' | 'origen' | 'destino' | 'vista'>): LngLat[][] {
+  const ids = [q.origen, q.vista === 'alcance' ? null : q.destino];
+  return q.grafo.lugares
+    .filter((l) => ids.includes(l.id) && l.acceso && l.lat !== undefined && l.lng !== undefined)
+    .map((l): LngLat[] => [[l.lng as number, l.lat as number], l.acceso as LngLat])
+    .filter(([a, b]) => distanciaKm(a, b) * 1000 > MIN_TRAMO_A_PIE_M);
+}
 /** Al mover el tiempo de la isócrona se espera a que el control se quede quieto antes de reencuadrar. */
 const ESPERA_ENCUADRE_ISOCRONA_MS = 350;
 
@@ -78,7 +91,7 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
   const firmaRuta = useMemo(() => props.ruta?.map((c) => c.join(',')).join(';') ?? '', [props.ruta]);
 
   const limitesTodos = (): [number, number, number, number] | null =>
-    limites(p.current.grafo.lugares.filter((l) => l.lat !== undefined && l.lng !== undefined).map((l) => [l.lng as number, l.lat as number] as LngLat));
+    limites(p.current.grafo.lugares.filter((l) => esLugar(l) && l.lat !== undefined && l.lng !== undefined).map((l) => [l.lng as number, l.lat as number] as LngLat));
 
   const encuadrar = (caja: [number, number, number, number] | null, instantaneo = false) => {
     const mapa = mapaRef.current;
@@ -108,6 +121,7 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
     fijarDatos(mapa, 'ruta', lineaGeoJSON(q.ruta));
     fijarDatos(mapa, 'alt', lineasGeoJSON(q.alternativas));
     fijarDatos(mapa, 'iso', zonaGeoJSON(q.isoPoligono));
+    fijarDatos(mapa, 'accesos', lineasGeoJSON(tramosAPie(q)));
     fijarDatos(mapa, 'progreso', lineaGeoJSON(q.ruta && progreso.current > 0 ? trozoHasta(q.ruta, progreso.current) : null));
   };
 
@@ -186,7 +200,7 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
     if (listo) dibujarTodo();
   }, [listo, props.grafo]);
 
-  useEffect(actualizarDatos, [props.ruta, props.alternativas, props.isoPoligono, listo]);
+  useEffect(actualizarDatos, [props.ruta, props.alternativas, props.isoPoligono, props.origen, props.destino, props.vista, props.grafo, listo]);
 
   // ---- Marcadores ----
   useEffect(() => {
@@ -194,14 +208,14 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
     const mapa = mapaRef.current;
     if (!ml || !mapa || !listo) return;
     const actuales = marcadores.current;
-    const ids = new Set(props.grafo.lugares.map((l) => l.id));
+    const ids = new Set(props.grafo.lugares.filter(esLugar).map((l) => l.id)); // las intersecciones no llevan marcador
     actuales.forEach((m, id) => {
       if (!ids.has(id)) {
         m.marker.remove();
         actuales.delete(id);
       }
     });
-    props.grafo.lugares.forEach((l: Lugar, i) => {
+    props.grafo.lugares.filter(esLugar).forEach((l: Lugar, i) => {
       if (l.lat === undefined || l.lng === undefined || actuales.has(l.id)) return;
       actuales.set(l.id, crearMarcador(ml, mapa, l, i, (conTeclado) => abrirTarjeta(l, conTeclado)));
     });
@@ -251,7 +265,10 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
     if (!ml || !mapa || !listo) return;
     const control = new ml.AttributionControl({ compact: true, customAttribution: ATRIBUCION });
     mapa.addControl(control, props.escritorio ? 'bottom-right' : 'top-left');
+    const elemento = contenedor.current?.querySelector<HTMLElement>('.maplibregl-ctrl-attrib');
+    const soltar = elemento ? atribucionCerrada(elemento) : () => undefined; // empieza cerrada: solo la «i»
     return () => {
+      soltar();
       if (mapaRef.current === mapa) mapa.removeControl(control); // si el mapa ya se destruyó, no hay nada que quitar
     };
   }, [listo, props.escritorio]);
@@ -323,7 +340,7 @@ export const MapaGL = forwardRef<MapaGLRef, Props>(function MapaGL(props, refExt
   // MapLibre agrega `position: relative` a su contenedor y eso anulaba `absolute inset-0`:
   // el mapa se encogía a su alto por defecto. Por eso el contenedor real va dentro de un envoltorio.
   return (
-    <div className="absolute inset-0" role="application" aria-label="Mapa interactivo">
+    <div className="mapa-gl absolute inset-0" role="application" aria-label="Mapa interactivo">
       <div ref={contenedor} className="h-full w-full" />
     </div>
   );

@@ -1,6 +1,7 @@
 import type { Grafo, Matriz, Pesos } from './tipos';
 import { combinacionLineal, matrizAdyacencia, matrizPonderada, normalizar } from './matrices';
 import { rutaMinima, totalesRuta } from './dijkstra';
+import { terminales } from './lugares';
 import type { PasoDijkstra } from './dijkstra';
 
 /** Todas las matrices del modelo para un grafo y unos pesos dados. */
@@ -40,7 +41,7 @@ export interface Rutas {
 }
 
 function calcular(g: Grafo, W: Matriz, o: number, d: number): RutaCalculada {
-  const r = rutaMinima(W, o, d);
+  const r = rutaMinima(W, o, d, terminales(g));
   return { ...r, totales: r.ruta ? totalesRuta(g, r.ruta) : null };
 }
 

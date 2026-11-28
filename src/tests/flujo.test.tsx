@@ -7,6 +7,7 @@ import { VistaRuta } from '../components/mapa/VistaRuta';
 import { BotonVolver } from '../components/ui/BotonVolver';
 import { useCalculos } from '../hooks/useCalculos';
 import { useApp } from '../store/useApp';
+import { lugaresVisibles } from '../lib/lugares';
 import { CONTROLES_EQUILIBRADOS } from '../lib/controles';
 
 /** Panel de ruta conectado al estado, como en la página del mapa. */
@@ -79,7 +80,7 @@ describe('Flujo origen → destino', () => {
   });
 
   it('el buscador filtra sin importar tildes ni mayúsculas', () => {
-    const lugares = useApp.getState().grafo.lugares;
+    const lugares = lugaresVisibles(useApp.getState().grafo); // como en la app: sin cruces (p. ej. «Acceso a Belén»)
     let elegido: string | null = null;
     render(<BuscadorLugar etiqueta="Origen" valor={null} lugares={lugares} onChange={(id) => (elegido = id)} />);
     const campo = screen.getByLabelText(/Origen/i);

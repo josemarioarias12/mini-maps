@@ -95,6 +95,14 @@ describe('Las páginas se muestran sin errores', () => {
     expect(screen.queryByRole('button', { name: /^(Pausar|Reproducir|Repetir) recorrido$/ })).toBeNull();
   });
 
+  it('Mapa: un enlace con una intersección como origen no la elige (solo lugares)', () => {
+    useApp.getState().restablecer();
+    const cruce = useApp.getState().grafo.lugares.find((l) => l.tipo === 'interseccion');
+    useApp.setState({ origen: 'SAN', tourVisto: true, tourActivo: false });
+    montar(`/mapa?o=${cruce?.id ?? 'I001'}`, <MapaPage />);
+    expect(useApp.getState().origen).toBe('SAN');
+  });
+
   it('Mapa: Esc vuelve a la ruta desde una vista secundaria', () => {
     useApp.setState({ vista: 'editor', tourVisto: true, tourActivo: false });
     montar('/mapa', <MapaPage />);

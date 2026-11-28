@@ -3,17 +3,19 @@ import type { Calle, Grafo, Lugar } from '../lib/tipos';
 /** Formato de src/data/real.json (lo genera scripts/generar-datos.mjs). */
 export interface DatosReales {
   meta: { generado: string; fuentes: string[]; avisos: string[]; formulaE: string };
-  lugares: { id: string; nombre: string; lat: number; lng: number }[];
+  lugares: { id: string; nombre: string; lat: number; lng: number; tipo?: 'lugar' | 'interseccion'; acceso?: [number, number]; terminal?: boolean }[];
   calles: {
     a: string;
     b: string;
+    unaVia?: boolean; // true: solo de a hacia b (sin el campo, la calle es de doble sentido)
+    conector?: boolean; // une un lugar con su acceso en la calle
     corredor?: string;
     d: number;
     t: number;
     e: number;
     ascenso: number;
     descenso: number;
-    geometria: [number, number][];
+    geometria: [number, number][]; // de a hacia b
   }[];
 }
 
@@ -39,7 +41,16 @@ export function proyectar(lugares: { id: string; lat: number; lng: number }[]): 
 /** Convierte los datos reales al grafo que usa la lógica matemática. */
 export function grafoDesdeReal(r: DatosReales): Grafo {
   const pos = proyectar(r.lugares);
-  const lugares: Lugar[] = r.lugares.map((l) => ({ id: l.id, nombre: l.nombre, lat: l.lat, lng: l.lng, ...(pos.get(l.id) ?? { x: 0, y: 0 }) }));
+  const lugares: Lugar[] = r.lugares.map((l) => ({
+    id: l.id,
+    nombre: l.nombre,
+    ...(l.tipo ? { tipo: l.tipo } : {}),
+    ...(l.acceso ? { acceso: l.acceso } : {}),
+    ...(l.terminal ? { terminal: true } : {}),
+    lat: l.lat,
+    lng: l.lng,
+    ...(pos.get(l.id) ?? { x: 0, y: 0 }),
+  }));
   const calles: Calle[] = r.calles.map((c) => ({ ...c }));
   return { lugares, calles };
 }

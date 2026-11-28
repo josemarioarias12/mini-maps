@@ -48,6 +48,7 @@ export class Map extends Emisor {
   estilo: unknown;
   fuentes = new globalThis.Map<string, FuenteFalsa>();
   capas = new globalThis.Map<string, { id: string }>();
+  imagenes = new globalThis.Map<string, unknown>();
   controles: { control: unknown; posicion?: string }[] = [];
   encuadres: unknown[] = [];
   zoom = 10;
@@ -87,6 +88,7 @@ export class Map extends Emisor {
     this.estilo = estilo;
     this.fuentes.clear();
     this.capas.clear();
+    this.imagenes.clear(); // las imágenes agregadas son parte del estilo: se pierden al cambiarlo
     if (opciones?.diff === false) {
       this.estiloCargado = false;
       this.recargaPendiente = true;
@@ -111,6 +113,14 @@ export class Map extends Emisor {
   }
   getLayer(id: string) {
     return this.capas.get(id);
+  }
+  addImage(id: string, imagen: unknown) {
+    if (this.imagenes.has(id)) throw new Error(`Ya existe la imagen ${id}`);
+    this.imagenes.set(id, imagen);
+    return this;
+  }
+  hasImage(id: string) {
+    return this.imagenes.has(id);
   }
   addControl(control: unknown, posicion?: string) {
     this.controles.push({ control, posicion });
